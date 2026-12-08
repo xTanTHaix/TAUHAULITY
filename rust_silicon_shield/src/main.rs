@@ -49,7 +49,10 @@ const ENTROPY_VECTORS: [(&[u8], f64, f64); 3] = [
 ];
 
 fn print_version() {
-    println!("tauhaulity_silicon_shield {}", tauhaulity_silicon_shield::VERSION);
+    println!(
+        "tauhaulity_silicon_shield {}",
+        tauhaulity_silicon_shield::VERSION
+    );
 }
 
 fn self_test() -> bool {
@@ -60,7 +63,11 @@ fn self_test() -> bool {
         ok &= passed;
         println!(
             "sha256[{:?}] {}",
-            if payload.len() > 12 { "<long>" } else { std::str::from_utf8(payload).unwrap_or("?") },
+            if payload.len() > 12 {
+                "<long>"
+            } else {
+                std::str::from_utf8(payload).unwrap_or("?")
+            },
             if passed { "ok" } else { "FAIL" }
         );
         if !passed {
@@ -73,7 +80,11 @@ fn self_test() -> bool {
         ok &= passed;
         println!(
             "crc64[{:?}] {}",
-            if payload.len() > 12 { "<long>" } else { std::str::from_utf8(payload).unwrap_or("?") },
+            if payload.len() > 12 {
+                "<long>"
+            } else {
+                std::str::from_utf8(payload).unwrap_or("?")
+            },
             if passed { "ok" } else { "FAIL" }
         );
         if !passed {
@@ -84,7 +95,11 @@ fn self_test() -> bool {
         let measured = shannon::entropy(payload);
         let passed = (measured - expected).abs() <= tolerance;
         ok &= passed;
-        println!("shannon[{} bytes] {}", payload.len(), if passed { "ok" } else { "FAIL" });
+        println!(
+            "shannon[{} bytes] {}",
+            payload.len(),
+            if passed { "ok" } else { "FAIL" }
+        );
         if !passed {
             println!("  expected {expected}\n  measured {measured}");
         }
@@ -97,7 +112,10 @@ fn self_test() -> bool {
         previous = current;
     }
     ok &= monotonic;
-    println!("qpc[100000 samples] {}", if monotonic { "ok" } else { "FAIL" });
+    println!(
+        "qpc[100000 samples] {}",
+        if monotonic { "ok" } else { "FAIL" }
+    );
     ok
 }
 
@@ -149,7 +167,9 @@ fn usage(program: &str) -> i32 {
 
 fn main() {
     let mut args = std::env::args();
-    let program = args.next().unwrap_or_else(|| "tauhaulity_shield_probe".to_string());
+    let program = args
+        .next()
+        .unwrap_or_else(|| "tauhaulity_shield_probe".to_string());
     let mut run_self_test = false;
     let mut run_bench = false;
     for argument in args {

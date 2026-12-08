@@ -1069,19 +1069,122 @@ def resume_process(pid: int) -> bool:
 _suspend_process = suspend_process
 
 
+def win32_file_locker_pids(paths: Sequence[str], *, root: Path | None = None) -> list[int]:
+    """Best-effort file-lock PID lookup via Win32 Restart Manager (rstrtmgr.dll).
+
+    Returns resolved external PIDs holding any given path open, or an empty list
+    if Restart Manager is unavailable, access is denied, or no lock is reported.
+    """
+    if os.name != "nt" or not paths:
+        return []
+    resolved_paths: list[str] = []
+    for raw in paths[:8]:
+        cand = Path(raw)
+        if not cand.is_absolute() and root is not None:
+            cand = root / raw
+        try:
+            resolved_paths.append(str(cand.resolve()))
+        except OSError:
+            resolved_paths.append(str(cand))
+
+    try:
+        rstrtmgr = ctypes.WinDLL("rstrtmgr", use_last_error=True)
+    except OSError:
+        return []
+
+    rstrtmgr.RmStartSession.argtypes = [
+        ctypes.POINTER(ctypes.c_uint32),
+        ctypes.c_uint32,
+        ctypes.c_wchar_p,
+    ]
+    rstrtmgr.RmStartSession.restype = ctypes.c_uint32
+    rstrtmgr.RmRegisterResources.argtypes = [
+        ctypes.c_uint32,
+        ctypes.c_uint32,
+        ctypes.POINTER(ctypes.c_wchar_p),
+        ctypes.c_uint32,
+        ctypes.c_void_p,
+        ctypes.c_uint32,
+        ctypes.c_void_p,
+    ]
+    rstrtmgr.RmRegisterResources.restype = ctypes.c_uint32
+    rstrtmgr.RmGetList.argtypes = [
+        ctypes.c_uint32,
+        ctypes.POINTER(ctypes.c_uint32),
+        ctypes.POINTER(ctypes.c_uint32),
+        ctypes.c_void_p,
+        ctypes.POINTER(ctypes.c_uint32),
+    ]
+    rstrtmgr.RmGetList.restype = ctypes.c_uint32
+    rstrtmgr.RmEndSession.argtypes = [ctypes.c_uint32]
+    rstrtmgr.RmEndSession.restype = ctypes.c_uint32
+
+    class _RM_UNIQUE_PROCESS(ctypes.Structure):
+        _fields_ = [
+            ("dwProcessId", ctypes.c_uint32),
+            ("ProcessStartTimeLow", ctypes.c_uint32),
+            ("ProcessStartTimeHigh", ctypes.c_uint32),
+        ]
+
+    class _RM_PROCESS_INFO(ctypes.Structure):
+        _fields_ = [
+            ("Process", _RM_UNIQUE_PROCESS),
+            ("strAppName", ctypes.c_wchar * 256),
+            ("strServiceShortName", ctypes.c_wchar * 64),
+            ("ApplicationType", ctypes.c_uint32),
+            ("AppStatus", ctypes.c_uint32),
+            ("TSSessionId", ctypes.c_uint32),
+            ("bRestartable", ctypes.c_int32),
+        ]
+
+    session = ctypes.c_uint32(0)
+    session_key = ctypes.create_unicode_buffer(64)
+    if int(rstrtmgr.RmStartSession(ctypes.byref(session), 0, session_key)) != 0:
+        return []
+    pids: set[int] = set()
+    try:
+        arr_type = ctypes.c_wchar_p * len(resolved_paths)
+        arr = arr_type(*resolved_paths)
+        if int(rstrtmgr.RmRegisterResources(session, len(resolved_paths), arr, 0, None, 0, None)) != 0:
+            return []
+        needed = ctypes.c_uint32(0)
+        count = ctypes.c_uint32(0)
+        reasons = ctypes.c_uint32(0)
+        rc = int(rstrtmgr.RmGetList(session, ctypes.byref(needed), ctypes.byref(count), None, ctypes.byref(reasons)))
+        ERROR_MORE_DATA = 234
+        if rc == ERROR_MORE_DATA and needed.value > 0:
+            cap = min(64, int(needed.value))
+            count = ctypes.c_uint32(cap)
+            buf = (_RM_PROCESS_INFO * cap)()
+            rc2 = int(rstrtmgr.RmGetList(session, ctypes.byref(needed), ctypes.byref(count), buf, ctypes.byref(reasons)))
+            if rc2 == 0:
+                protected = _protected_pids()
+                for idx in range(min(cap, int(count.value))):
+                    pid = int(buf[idx].Process.dwProcessId)
+                    if pid > 0 and pid not in protected:
+                        pids.add(pid)
+    except Exception:
+        return []
+    finally:
+        rstrtmgr.RmEndSession(session)
+    return sorted(pids)
+
+
 def _writer_pids(root: Path, paths: Sequence[str]) -> tuple[list[int], str]:
     """Return pids that hold one of the given files open.
 
     procfs exposes every descriptor as a symlink whose target names the open file,
     which is the only standard library way to answer "who is writing this" on
-    Linux. Windows does not expose an equivalent without an undocumented ntdll
-    call, so the honest answer there is that the writer cannot be identified and
-    no pid may be guessed.
+    Linux. Windows probes Win32 Restart Manager safely and falls back to reporting
+    the standard library handle-table boundary if no external holder is exposed.
     """
 
     if not paths:
         return [], "there is no canary path to match"
     if os.name == "nt":
+        rm_pids = win32_file_locker_pids(paths, root=root)
+        if rm_pids:
+            return rm_pids, ""
         return [], "the Windows handle table is not enumerable from the standard library"
     if not Path("/proc").is_dir():
         return [], "procfs is unavailable on this host"

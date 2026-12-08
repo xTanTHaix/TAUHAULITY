@@ -94,3 +94,5 @@ desktop.ini
 *.local
 *.bak
 .tmp/
+.private_refs/
+evolution.md

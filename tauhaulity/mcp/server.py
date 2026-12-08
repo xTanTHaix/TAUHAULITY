@@ -1,0 +1,405 @@
+"""Pure Python stdlib JSON-RPC 2.0 MCP server for TAUHAULITY.
+
+Supports newline-delimited JSON (MCP stdio standard) as well as Content-Length
+LSP framing transparently while writing zero non-protocol bytes to stdout.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import traceback
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Callable, Final
+
+from tauhaulity import __version__
+from tauhaulity.core.contracts import ScanOptions
+from tauhaulity.core.policy import Policy
+from tauhaulity.dossier.verify import verify_dossier_file
+from tauhaulity.engine import run_scan
+from tauhaulity.tools.dep_audit import audit_dependencies
+from tauhaulity.tools.osv_client import OsvReport, declared_dependencies, query as query_osv
+from tauhaulity.tools.posture import as_dict as posture_as_dict, posture as collect_posture
+
+PANEL_URI: Final[str] = "ui://tauhaulity/panel.html"
+SUPPORTED_PROTOCOL_VERSIONS: Final[tuple[str, ...]] = (
+    "2025-03-26",
+    "2024-11-05",
+)
+
+
+@dataclass(frozen=True, slots=True)
+class ToolSpec:
+    """Declarative specification for one MCP tool handler."""
+
+    name: str
+    description: str
+    input_schema: dict[str, Any]
+    handler: Callable[[dict[str, Any]], dict[str, Any]]
+    meta: dict[str, Any] | None = None
+
+
+def _resolve_target(args: dict[str, Any]) -> Path:
+    raw = str(args.get("target") or ".").strip()
+    return Path(raw).expanduser().resolve()
+
+
+def _tool_audit(args: dict[str, Any]) -> dict[str, Any]:
+    target = _resolve_target(args)
+    deep = bool(args.get("deep", False))
+    write_reports = bool(args.get("write_reports", False))
+    opts = ScanOptions(deep=deep, generate_repro=False, record_telemetry=True)
+    res = run_scan(target, policy=Policy.load(target / ".tauhaulity" / "policy.json"), options=opts, write_reports=write_reports)
+    return {
+        "target": str(res.target),
+        "verdict": res.verdict.name,
+        "risk": round(res.verdict.risk, 3),
+        "duration_ms": round(res.duration_ms, 2),
+        "score": res.scorecard.score if res.scorecard else None,
+        "grade": res.scorecard.grade if res.scorecard else None,
+        "findings": [
+            {
+                "pillar": n,
+                "status": f.status,
+                "risk": round(f.risk, 3),
+                "detail": f.detail,
+                "slots": dict(f.slots),
+            }
+            for n, f in sorted(res.ctx.findings.items())
+        ],
+        "warnings": list(res.warnings),
+    }
+
+
+def _tool_posture(args: dict[str, Any]) -> dict[str, Any]:
+    target = _resolve_target(args)
+    rep = collect_posture(target)
+    return {"target": str(target), **posture_as_dict(rep)}
+
+
+def _tool_deps_and_vulns(args: dict[str, Any]) -> dict[str, Any]:
+    target = _resolve_target(args)
+    online = bool(args.get("online", False))
+    dep_rep = audit_dependencies(target)
+    pkgs, notes = declared_dependencies(target)
+    if online and pkgs:
+        osv_rep = query_osv(pkgs)
+    else:
+        osv_rep = OsvReport(
+            skipped=tuple(p.name for p in pkgs),
+            source="offline",
+            detail="offline mode (pass online=true to query OSV)" if pkgs else "no declared packages found",
+        )
+    return {
+        "target": str(target),
+        "files_scanned": dep_rep.files_scanned,
+        "declared": dep_rep.declared,
+        "dependency_findings": [
+            {
+                "rel_path": f.rel_path,
+                "line_no": f.line_no,
+                "name": f.name,
+                "kind": f.kind,
+                "severity": f.severity,
+                "detail": f.detail,
+            }
+            for f in dep_rep.findings
+        ],
+        "osv_vulnerabilities": [
+            {"package": v.package, "version": v.version, "id": v.vuln_id, "fixed": v.fixed}
+            for v in osv_rep.vulnerabilities
+        ],
+        "osv_online": online,
+        "osv_source": osv_rep.source,
+        "osv_detail": osv_rep.detail,
+        "notes": list(notes),
+    }
+
+
+def _tool_bridge_health(_args: dict[str, Any]) -> dict[str, Any]:
+    from tauhaulity.bridge import DEFAULT_ROUTER
+
+    probes = DEFAULT_ROUTER.check_heartbeats()
+    return {
+        "bridges": [
+            {
+                "bridge_id": h.bridge_id,
+                "target_pillar": h.target_pillar,
+                "target_module": h.target_module,
+                "status": h.status.value,
+                "latency_ms": h.latency_ms,
+                "detail": h.detail,
+            }
+            for h in probes
+        ],
+        "breakers": DEFAULT_ROUTER.snapshot(),
+    }
+
+
+def _tool_verify_dossier(args: dict[str, Any]) -> dict[str, Any]:
+    report_path = Path(str(args.get("report", ""))).expanduser().resolve()
+    res = verify_dossier_file(report_path)
+    return {
+        "valid": bool(res.valid),
+        "scheme": res.scheme,
+        "key_source": res.key_source,
+        "reason": res.reason,
+    }
+
+
+def _tool_containment_info(_args: dict[str, Any]) -> dict[str, Any]:
+    from tauhaulity.primitives.loader import get_engine
+
+    eng = get_engine()
+    return {
+        "backend": eng.backend,
+        "version": eng.version,
+        "native_available": eng.available,
+        "detail": eng.detail,
+        "platform": sys.platform,
+    }
+
+
+def _tool_panel(args: dict[str, Any]) -> dict[str, Any]:
+    return _tool_audit(args)
+
+
+def build_tools() -> list[ToolSpec]:
+    """Return all registered MCP tools exposed by Tauhaulity."""
+    panel_meta = {
+        "ui": {"resourceUri": PANEL_URI},
+        "com.google.antigravity/ui": {
+            "entrypoints": [
+                {"type": "aux_pane", "title": "Tauhaulity Shield"},
+            ]
+        },
+    }
+    return [
+        ToolSpec(
+            name="tauhaulity_audit",
+            description="Run the 12-pillar read-only Tauhaulity safety scan and return verdict, risk, and findings.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "target": {"type": "string", "default": "."},
+                    "deep": {"type": "boolean", "default": False},
+                    "write_reports": {"type": "boolean", "default": False},
+                },
+            },
+            handler=_tool_audit,
+        ),
+        ToolSpec(
+            name="tauhaulity_posture",
+            description="Report active local controls, stale indicators, exposed surfaces, and honest coverage limits.",
+            input_schema={
+                "type": "object",
+                "properties": {"target": {"type": "string", "default": "."}},
+            },
+            handler=_tool_posture,
+        ),
+        ToolSpec(
+            name="tauhaulity_deps_vulns",
+            description="Audit declared dependencies for typosquats/direct URLs and OSV advisories (offline by default).",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "target": {"type": "string", "default": "."},
+                    "online": {"type": "boolean", "default": False},
+                },
+            },
+            handler=_tool_deps_and_vulns,
+        ),
+        ToolSpec(
+            name="tauhaulity_bridge_health",
+            description="Check experimental bridge heartbeat latency and circuit-breaker status.",
+            input_schema={"type": "object", "properties": {}},
+            handler=_tool_bridge_health,
+        ),
+        ToolSpec(
+            name="tauhaulity_verify_dossier",
+            description="Verify SHA-256 and HMAC integrity seal of a saved Tauhaulity report (.md, .txt, .json).",
+            input_schema={
+                "type": "object",
+                "required": ["report"],
+                "properties": {"report": {"type": "string"}},
+            },
+            handler=_tool_verify_dossier,
+        ),
+        ToolSpec(
+            name="tauhaulity_engine_info",
+            description="Report native Rust/ctypes/Python acceleration tier and platform capability.",
+            input_schema={"type": "object", "properties": {}},
+            handler=_tool_containment_info,
+        ),
+        ToolSpec(
+            name="tauhaulity_panel",
+            description="Open the Tauhaulity Shield live telemetry matrix panel with 12-pillar status.",
+            input_schema={
+                "type": "object",
+                "properties": {"target": {"type": "string", "default": "."}},
+            },
+            handler=_tool_panel,
+            meta=panel_meta,
+        ),
+    ]
+
+
+class TauhaulityMcpServer:
+    """Zero-dependency JSON-RPC 2.0 dispatcher over stdio or custom streams."""
+
+    def __init__(self, *, root_dir: Path | None = None) -> None:
+        self._root = root_dir or Path(__file__).resolve().parent
+        self._tools = {t.name: t for t in build_tools()}
+        self._framing: str = "ndjson"
+
+    def _panel_html(self) -> str:
+        panel_path = self._root / "panel.html"
+        if panel_path.is_file():
+            return panel_path.read_text(encoding="utf-8")
+        return "<!doctype html><html><body><pre>Tauhaulity Shield Panel</pre></body></html>"
+
+    def handle_request(self, msg: dict[str, Any]) -> dict[str, Any] | None:
+        """Process one decoded JSON-RPC message; return response dict or None for notifications."""
+        method = msg.get("method")
+        req_id = msg.get("id")
+        is_notification = "id" not in msg
+        params = msg.get("params") or {}
+
+        if method == "notifications/initialized":
+            return None
+
+        try:
+            if method == "initialize":
+                client_ver = str(params.get("protocolVersion") or SUPPORTED_PROTOCOL_VERSIONS[0])
+                proto = client_ver if client_ver in SUPPORTED_PROTOCOL_VERSIONS else SUPPORTED_PROTOCOL_VERSIONS[0]
+                result: dict[str, Any] = {
+                    "protocolVersion": proto,
+                    "capabilities": {"tools": {}, "resources": {}},
+                    "serverInfo": {"name": "tauhaulity", "version": __version__},
+                }
+            elif method == "ping":
+                result = {}
+            elif method == "tools/list":
+                result = {
+                    "tools": [
+                        {
+                            "name": t.name,
+                            "description": t.description,
+                            "inputSchema": t.input_schema,
+                            **({"_meta": t.meta} if t.meta else {}),
+                        }
+                        for t in self._tools.values()
+                    ]
+                }
+            elif method == "tools/call":
+                name = str(params.get("name", ""))
+                arguments = dict(params.get("arguments") or {})
+                tool = self._tools.get(name)
+                if tool is None:
+                    return self._error(req_id, -32601, f"unknown tool {name!r}")
+                payload = tool.handler(arguments)
+                result = {
+                    "content": [{"type": "text", "text": json.dumps(payload, indent=2, default=str)}],
+                    "structuredContent": payload,
+                }
+            elif method == "resources/list":
+                result = {
+                    "resources": [
+                        {
+                            "uri": PANEL_URI,
+                            "name": "Tauhaulity Shield Panel",
+                            "mimeType": "text/html",
+                        }
+                    ]
+                }
+            elif method == "resources/read":
+                uri = str(params.get("uri", ""))
+                if uri != PANEL_URI:
+                    return self._error(req_id, -32602, f"unknown resource uri {uri!r}")
+                result = {
+                    "contents": [
+                        {
+                            "uri": PANEL_URI,
+                            "mimeType": "text/html",
+                            "text": self._panel_html(),
+                        }
+                    ]
+                }
+            else:
+                if is_notification:
+                    return None
+                return self._error(req_id, -32601, f"method not found: {method!r}")
+        except Exception as exc:
+            if is_notification:
+                return None
+            return self._error(req_id, -32000, f"{type(exc).__name__}: {exc}", traceback.format_exc(limit=3))
+
+        if is_notification:
+            return None
+        return {"jsonrpc": "2.0", "id": req_id, "result": result}
+
+    @staticmethod
+    def _error(req_id: Any, code: int, message: str, detail: str | None = None) -> dict[str, Any]:
+        err: dict[str, Any] = {"code": code, "message": message}
+        if detail:
+            err["data"] = detail
+        return {"jsonrpc": "2.0", "id": req_id, "error": err}
+
+    def serve_streams(self, stdin_bin: Any, stdout_bin: Any) -> int:
+        """Serve requests cleanly across binary stdio streams until EOF."""
+        while True:
+            line = stdin_bin.readline()
+            if not line:
+                return 0
+            stripped = line.strip()
+            if not stripped:
+                continue
+            if stripped.lower().startswith(b"content-length:"):
+                self._framing = "lsp"
+                try:
+                    length = int(stripped.split(b":", 1)[1].strip())
+                except ValueError:
+                    continue
+                while True:
+                    hdr = stdin_bin.readline()
+                    if not hdr or hdr in (b"\r\n", b"\n"):
+                        break
+                body = stdin_bin.read(length)
+            else:
+                self._framing = "ndjson"
+                body = stripped
+
+            try:
+                msg = json.loads(body.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                self._write_frame(stdout_bin, self._error(None, -32700, f"parse error: {exc}"))
+                continue
+
+            if not isinstance(msg, dict):
+                self._write_frame(stdout_bin, self._error(None, -32600, "invalid JSON-RPC request object"))
+                continue
+            resp = self.handle_request(msg)
+            if resp is not None:
+                self._write_frame(stdout_bin, resp)
+
+    def _write_frame(self, stdout_bin: Any, payload: dict[str, Any]) -> None:
+        encoded = json.dumps(payload, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+        if self._framing == "lsp":
+            header = f"Content-Length: {len(encoded)}\r\n\r\n".encode("ascii")
+            stdout_bin.write(header + encoded)
+        else:
+            stdout_bin.write(encoded + b"\n")
+        stdout_bin.flush()
+
+
+def main() -> int:
+    """Launch the stdio MCP server with NO_AUTO guard separation."""
+    os.environ.setdefault("TAUHAULITY_NO_AUTO", "1")
+    server = TauhaulityMcpServer()
+    return server.serve_streams(sys.stdin.buffer, sys.stdout.buffer)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

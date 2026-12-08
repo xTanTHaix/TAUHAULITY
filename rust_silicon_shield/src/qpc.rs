@@ -64,7 +64,10 @@ pub fn counter() -> u64 {
             fn clock_gettime(clock_id: i32, tp: *mut Timespec) -> i32;
         }
         const CLOCK_MONOTONIC: i32 = 1;
-        let mut stamp = Timespec { tv_sec: 0, tv_nsec: 0 };
+        let mut stamp = Timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
         let rc = unsafe { clock_gettime(CLOCK_MONOTONIC, &mut stamp) };
         if rc == 0 && stamp.tv_sec >= 0 && (0..1_000_000_000).contains(&stamp.tv_nsec) {
             return (stamp.tv_sec as u64).saturating_mul(1_000_000_000) + stamp.tv_nsec as u64;
@@ -86,7 +89,10 @@ mod tests {
         let mut previous = counter();
         for _ in 0..10_000 {
             let current = counter();
-            assert!(current >= previous, "counter regressed from {previous} to {current}");
+            assert!(
+                current >= previous,
+                "counter regressed from {previous} to {current}"
+            );
             previous = current;
         }
     }
@@ -96,6 +102,9 @@ mod tests {
         let before = counter();
         std::thread::sleep(std::time::Duration::from_millis(2));
         let after = counter();
-        assert!(after > before, "counter did not advance: {before} -> {after}");
+        assert!(
+            after > before,
+            "counter did not advance: {before} -> {after}"
+        );
     }
 }

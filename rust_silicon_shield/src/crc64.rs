@@ -71,7 +71,10 @@ mod tests {
             checksum(b"The quick brown fox jumps over the lazy dog"),
             0x7801_c8eb_84ec_729c
         );
-        assert_eq!(checksum(&(0u8..=255).collect::<Vec<u8>>()), 0x2389_d28a_d35e_eed9);
+        assert_eq!(
+            checksum(&(0u8..=255).collect::<Vec<u8>>()),
+            0x2389_d28a_d35e_eed9
+        );
         assert_eq!(checksum(b"hello world"), 0x296d_f20e_6a99_84c1);
         assert_eq!(checksum(&vec![b'a'; 1_000_000]), 0x1fc6_0f36_336c_8798);
     }
@@ -81,7 +84,7 @@ mod tests {
         // Recomputing the table with the polynomial definition proves the const
         // generator and the bitwise reference agree for every entry.
         let mut table = [0u64; 256];
-        for index in 0..256usize {
+        for (index, slot) in table.iter_mut().enumerate() {
             let mut value = index as u64;
             for _ in 0..8 {
                 value = if value & 1 == 1 {
@@ -90,7 +93,7 @@ mod tests {
                     value >> 1
                 };
             }
-            table[index] = value;
+            *slot = value;
         }
         for payload in [b"".as_slice(), b"abc", b"123456789"] {
             let mut expected = 0u64;
@@ -107,7 +110,11 @@ mod tests {
         for bit in 0..512usize {
             let mut mutated = [0x5Au8; 64];
             mutated[bit / 8] ^= 1 << (bit % 8);
-            assert_ne!(checksum(&mutated), baseline, "bit {bit} did not change the CRC");
+            assert_ne!(
+                checksum(&mutated),
+                baseline,
+                "bit {bit} did not change the CRC"
+            );
         }
     }
 

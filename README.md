@@ -1,7 +1,7 @@
 <h1 align="center">TAUHAULITY</h1>
 
 <p align="center">
-  <img src="docs/MINI_Daily_Developer_Security_Shield_Overview.png" alt="Tauhaulity: daily developer security shield with zero-dependency scanning, active behavioral containment, automated supply chain protection and a reversible storage recovery net" width="880">
+  <img src="docs/TAUHAULITY_Shield_Banner.jpg" alt="TAUHAULITY: Zero-Dependency Project Shield" width="880">
 </p>
 
 <div align="center">
@@ -63,7 +63,7 @@ python dist/tauhaulity.pyz setup .
 python dist/tauhaulity.pyz
 ```
 
-The zipapp is a single 413 KB file built from this package; it runs on any CPython 3.12+ without a virtual environment, a package manager or network access.
+The zipapp is a single 466 KB file built from this package; it runs on any CPython 3.12+ without a virtual environment, a package manager or network access.
 
 ### Route B: install the built wheel
 
@@ -71,14 +71,14 @@ The repository ships its release artifacts in `dist/`, built without a build bac
 
 ```console
 python scripts/build_release.py              # rebuilds wheel + zipapp + SHA256SUMS
-python -m pip install dist/tauhaulity-0.4.1-py3-none-any.whl
+python -m pip install dist/tauhaulity-0.5.0-py3-none-any.whl
 tauhaulity setup .
 tauhaulity
 ```
 
 ```console
 # an isolated install, if you prefer one:
-pipx install dist/tauhaulity-0.4.1-py3-none-any.whl
+pipx install dist/tauhaulity-0.5.0-py3-none-any.whl
 ```
 
 `dist/SHA256SUMS` covers both artifacts, and `tests/test_release_artifacts.py` re-verifies every PEP 427 RECORD digest, the console entry point and an end-to-end zipapp scan on each run.
@@ -729,7 +729,7 @@ tauhaulity/
 ├── README.md                       # this document
 ├── pyproject.toml                  # packaging, console script, pytest config
 ├── dist/
-│   └── tauhaulity.pyz              # single-file build (413 KB), generated
+│   └── tauhaulity.pyz              # single-file build (466 KB), generated
 ├── scripts/
 │   └── build_zipapp.py             # rebuilds dist/tauhaulity.pyz
 ├── tauhaulity/
@@ -749,28 +749,35 @@ tauhaulity/
 │   ├── dossier/                    # model, report, md/txt/json renderers, redactor,
 │   │                               # form parser, integrity stamp, verify
 │   ├── repro/                      # recorder, ddmin minimizer, repro synthesizer
+│   ├── bridge/                     # fault-tolerant circuit-breaking probes (e01..e06)
+│   ├── mcp/                        # stdlib JSON-RPC 2.0 MCP server, UI panel, hooks
 │   └── runtime/                    # PEP-578 audit guard, PEP-669 monitoring
+├── plugin.json                     # IDE plugin manifest, mcp_config.json, hooks.json
 ├── rust_silicon_shield/
 │   ├── Cargo.toml                  # zero dependencies, cdylib + rlib
 │   ├── Cargo.lock                  # empty dependency graph
 │   ├── build_windows_gnu.ps1       # MinGW build and toolchain provisioning
-│   └── src/                        # lib.rs (C ABI), sha256, crc64, shannon, qpc, main
-└── tests/                          # 45 test modules + conftest + matrix runner
+│   └── src/                        # lib.rs (C ABI), sha256, crc64, shannon, qpc, gf128, scrub, main
+└── tests/                          # 75 test modules + conftest + matrix runner
 ```
 
 ### Scan flow
 
 ```mermaid
 flowchart TD
-    A[tauhaulity] --> B[resolve target and load policy]
-    B --> C[detect platform fingerprint]
-    C --> D[12 pillar probes]
-    D --> R[record finding, contain per-pillar failure]
-    R --> V[compute verdict and bitmask]
-    V --> T[append 128-byte telemetry frame]
-    T --> S[build signed dossier]
-    S --> O[write md / txt / json atomically]
-    S --> X[verify command recomputes stamps later]
+    I["CLI / zipapp / IDE MCP & Hooks"] --> A[tauhaulity]
+    A --> B["resolve target and load policy"]
+    B --> C["detect platform fingerprint"]
+    C --> D["12 pillar probes"]
+    D --> R["record finding, contain per-pillar failure"]
+    R --> E{"bridge enabled?"}
+    E -->|yes| BR["BridgeRouter (e01..e06 + circuit breakers)"]
+    BR --> V["compute verdict and bitmask"]
+    E -->|TAUHAULITY_NO_BRIDGE=1| V
+    V --> T["append 128-byte telemetry frame"]
+    T --> S["build signed dossier"]
+    S --> O["write md / txt / json atomically"]
+    S --> X["verify command recomputes stamps later"]
 ```
 
 ### Core primitives
@@ -795,7 +802,7 @@ Drop `p13_your_name.py` into tauhaulity/pillars exposing `SPEC = SPEC_BY_KEY["yo
 ```mermaid
 flowchart LR
     L[get_engine] --> R{rust cdylib found?}
-    R -->|yes| V[verify sha256, crc64, shannon vs Python]
+    R -->|yes| V["verify sha256, crc64, shannon, gf128, scrub vs Python"]
     V -->|match| U[backend rust]
     V -->|mismatch| C[backend ctypes]
     R -->|no| C
@@ -806,8 +813,8 @@ flowchart LR
 
 | Tier | Provides | Verified on |
 |---|---|---|
-| rust | SHA-256, CRC-64, Shannon entropy, monotonic counter, plus the Python layer's OS calls | Windows 11 (MinGW build) and WSL2 Ubuntu/Debian |
-| ctypes | Same results via hashlib and the shared Python tables, plus direct kernel32/libc calls | Windows 11 and both WSL distributions without a build artifact |
+| rust | SHA-256, CRC-64, Shannon entropy, GF(2^128) GHASH, volatile memory scrub, monotonic counter, plus OS calls | Windows 11 and Linux/macOS |
+| ctypes | Same results via hashlib and the shared Python tables, plus direct kernel32/libc calls | Windows 11 and POSIX hosts without a build artifact |
 | python | Pure Python; page locking reports failure instead of pretending | Forced with `TAUHAULITY_NO_NATIVE=1` |
 
 ### Build the native tier
@@ -963,12 +970,12 @@ Every item below is a boundary of this version. Where the limit cannot be fixed 
 
 | Area | Size |
 |---|---|
-| Python package | 37,966 lines across 75 modules |
-| Test suite | 22,088 lines across 79 files (71 test modules, plus conftest, the matrix runner and the corpora) |
-| Generator scripts | 4,574 lines across 7 files (demo assets, security assessment, threat-feed check, false-positive probe) |
+| Python package | 42,030 lines across 97 modules |
+| Test suite | 23,223 lines across 83 files (75 test modules, plus conftest, the matrix runner and the corpora) |
+| Generator and hook scripts | 4,590 lines across 8 files (demo assets, security assessment, threat-feed check, false-positive probe, hook dispatcher) |
 | Generated assets | 4 generated files in `docs/` (the session SVG, the scorecard and architecture diagrams and the demo source transcript), rewritten by one command; the hero illustration and the cached threat-feed sample are checked in as-is |
-| Repository | 187 files outside the build output: nothing in the tree is generated except `docs/` and `dist/`, and both are reproducible |
-| Rust crate | 914 lines across 6 files, zero external crates |
+| Repository | `dist/` (0.5.0 wheel, zipapp, SHA256SUMS) and `docs/` are reproducible |
+| Rust crate | 1,265 lines across 8 files, zero external crates |
 | Build and matrix scripts | 517 lines across 3 files (release builder, zipapp builder, matrix runner) |
 
 ### Run the suite
@@ -1080,8 +1087,8 @@ python -m pytest tests/test_release_artifacts.py
 
 | Artifact | Size | Purpose |
 |---|---|---|
-| `dist/tauhaulity-0.4.1-py3-none-any.whl` | 448 KB | Installable distribution with the `tauhaulity` console script |
-| `dist/tauhaulity.pyz` | 413 KB | Single file, no install, runs on any CPython 3.12+ |
+| `dist/tauhaulity-0.5.0-py3-none-any.whl` | 504 KB | Installable distribution with the `tauhaulity` console script |
+| `dist/tauhaulity.pyz` | 466 KB | Single file, no install, runs on any CPython 3.12+ |
 | `dist/SHA256SUMS` | - | Checksums for both artifacts |
 
 ---
@@ -1109,6 +1116,19 @@ python -m pytest tests/test_release_artifacts.py
 </details>
 
 ## Changelog
+
+<details>
+<summary><strong>0.5.0</strong></summary>
+
+**Fault-tolerant defense bridge, standalone IDE MCP integration, Win32 Restart Manager lock lookup, and hardened CI runners**
+
+- Fault-tolerant experimental bridge layer (`tauhaulity.bridge`): introduces `BridgeRouter` with isolated per-module circuit breakers, bounded worker timeouts, monotonic finding validation (bridges can only append additive slot evidence or escalate risk, never suppress core findings), and opt-out support via `TAUHAULITY_NO_BRIDGE=1`.
+- Six defensive bridge probes wired into scan orchestration: `e01_dns_beacon` (DGA/tunnel label lexical scoring and periodic callback cadence), `e02_tls_pin` (SPKI/certificate fingerprint drift store and static weak TLS policy check), `e03_pypi_confusion` (Damerau-Levenshtein + Cyrillic homoglyph detection and conditional ETag OSV cache), `e04_socket_egress` (IPv4-mapped IPv6 IMDS/link-local SSRF guard and process-to-socket attribution), `e05_token_exfil` (sliding-window credential-read and egress correlation), and `e06_crypto_resilience` (static legacy algorithm exposure scan and cryptographic hygiene self-checks).
+- Native Rust & OS daemon upgrades: `rust_silicon_shield` exports `tauhaulity_gf128_tag` and `tauhaulity_secure_zero` with compiler volatile barriers and passes `cargo fmt --check` plus `cargo clippy -- -D warnings`; `tauhaulity.daemon.watch` adds non-destructive Win32 Restart Manager (`rstrtmgr.dll`) file-lock PID lookup; and bounded OS Job/rlimit child containment isolation is available for subprocess checks.
+- Standalone Antigravity/IDE runtime bundle: zero-dependency JSON-RPC 2.0 stdio MCP server (`python -m tauhaulity.mcp`) supporting both NDJSON and `Content-Length` framing with 7 tools and live telemetry UI panel (`ui://tauhaulity/panel.html`), alongside `PreToolUse` / `Stop` lifecycle hook guards (`hooks.json`, `scripts/antigravity_hook.py`, `plugin.json`, `mcp_config.json`, `skills/tauhaulity/SKILL.md`).
+- Burst detector & CI hardening: fixed suffix-learning warm-up and denial-kind preservation in `tauhaulity.runtime.audit_hook`, upgraded `ci.yml` with `-S` isolated stdlib import checks, wheel/zipapp build verification across OS matrix, and cross-platform Windows/Linux Rust `fmt`/`clippy`/`test`/`release` checks, and added `tauhaulity-self-audit` + ruff `S,F` checks to `security.yml`. Rebuilt 0.5.0 wheel and zipapp release artifacts in `dist/`.
+
+</details>
 
 <details>
 <summary><strong>0.4.1</strong></summary>

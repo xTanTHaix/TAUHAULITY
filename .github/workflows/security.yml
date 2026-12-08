@@ -63,9 +63,29 @@ jobs:
         continue-on-error: true
         run: bandit -q -r tauhaulity
 
-      - name: ruff security rules
+      - name: ruff security and bug checks
         continue-on-error: true
-        run: ruff check --select S --output-format concise tauhaulity scripts
+        run: ruff check --select S,F --output-format concise tauhaulity scripts
+
+  tauhaulity-self-audit:
+    name: Self-audit (TAUHAULITY CI gate)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.13"
+
+      - name: Build zipapp and run self-audit
+        run: |
+          python scripts/build_release.py
+          python dist/tauhaulity.pyz audit . --no-repro --export json
+        continue-on-error: true
 
   secrets-and-files:
     name: Secret and file scanning (gitleaks + trivy)

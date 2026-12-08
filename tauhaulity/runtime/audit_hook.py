@@ -338,14 +338,59 @@ EGRESS_SECRETS_ENV: Final[str] = "TAUHAULITY_EGRESS_SECRETS"
 #: Ransomware-style write burst enforcement switch (off by default).
 DENY_RANSOM_BURST_ENV: Final[str] = "TAUHAULITY_DENY_RANSOM_BURST"
 
+#: Backup tampering enforcement switch (off by default).
+DENY_BACKUP_TAMPERING_ENV: Final[str] = "TAUHAULITY_DENY_BACKUP_TAMPERING"
+
 #: Ransom burst tracker limits. The capacity bounds process memory; the window and
 #: the threshold are policy fields so an embedding host can tune sensitivity.
 BURST_TRACKER_CAPACITY: Final[int] = 512
+BURST_SLOW_CAPACITY: Final[int] = 1024
 BURST_KNOWN_SUFFIX_LIMIT: Final[int] = 64
 BURST_EXAMPLE_LIMIT: Final[int] = 5
 BURST_MIN_RENAME_SAMPLE: Final[int] = 10
 BURST_DOMINANCE: Final[float] = 0.80
 BURST_PATH_LIMIT: Final[int] = 200
+
+#: Low-and-slow window (Tier 2). A rename wave that stays below the fast threshold
+#: but keeps a uniform suffix for a minute is the same attack at a lower tempo.
+BURST_SLOW_WINDOW_S: Final[float] = 60.0
+BURST_SLOW_THRESHOLD: Final[int] = 100
+
+#: In-place overwrite window. Opening many existing files for write in a short
+#: burst is the shape of an encryptor that overwrites instead of renaming.
+BURST_INPLACE_WINDOW_S: Final[float] = 3.0
+BURST_INPLACE_THRESHOLD: Final[int] = 15
+
+#: Static suffix policy. The safe list is the set of suffixes a normal build or
+#: editor produces; the deny list is the set a ransomware wave typically uses.
+#: The tracker still learns suffixes at runtime, but a deny-listed suffix is
+#: never learned and a strict allowlist can require the safe list.
+_SAFE_SUFFIXES: Final[frozenset[str]] = frozenset(
+    {
+        ".py", ".pyc", ".pyo", ".pyw", ".json", ".md", ".rst", ".txt", ".toml",
+        ".yaml", ".yml", ".rs", ".c", ".h", ".cpp", ".hpp", ".cc", ".cs", ".go",
+        ".java", ".js", ".ts", ".tsx", ".jsx", ".html", ".css", ".scss", ".less",
+        ".xml", ".sql", ".sh", ".ps1", ".bat", ".cmd", ".o", ".obj", ".a", ".so",
+        ".dll", ".dylib", ".lib", ".exe", ".bin", ".dat", ".db", ".sqlite",
+        ".sqlite3", ".csv", ".tsv", ".log", ".tmp", ".temp", ".bak", ".swp",
+        ".swo", ".map", ".lock", ".pid", ".sock", ".whl", ".zip", ".tar", ".gz",
+        ".bz2", ".xz", ".7z", ".rar", ".png", ".jpg", ".jpeg", ".gif", ".bmp",
+        ".ico", ".svg", ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt",
+        ".pptx", ".woff", ".woff2", ".ttf", ".otf", ".eot", ".mp3", ".mp4",
+        ".avi", ".mkv", ".mov", ".wav", ".flac", ".ogg", ".webm",
+    }
+)
+_DENY_SUFFIXES: Final[frozenset[str]] = frozenset(
+    {
+        ".locked",
+        ".enc",
+        ".encrypted",
+        ".crypto",
+        ".crypt",
+        ".vault",
+        ".ransom",
+    }
+)
 
 #: Outbound bytes inspected per send when the policy leaves the window at zero.
 DEFAULT_EGRESS_WINDOW: Final[int] = 65536
@@ -457,9 +502,16 @@ class GuardPolicy:
         burst_window_s: Sliding window used by the ransomware burst tracker.
         burst_threshold: Destructive operations inside the window required before a
             burst verdict is even considered.
+        burst_slow_window_s: Low-and-slow window (Tier 2) for the same detector.
+        burst_slow_threshold: Destructive operations inside the slow window.
         deny_ransom_burst: Refuse the operation that confirms a burst. Off by
             default even when enforcing, because a heuristic that kills builds on
             day one is worse than no heuristic.
+        deny_backup_tampering: Refuse a subprocess that matches a destructive
+            backup command pattern. Off by default so the observer keeps its
+            current report-only behaviour.
+        strict_suffix_allowlist: Treat every suffix outside _SAFE_SUFFIXES as
+            risky instead of relying on runtime learning alone.
         allowlist: Module or package prefixes that are never blocked; tauhaulity
             itself is always present.
     """
@@ -475,7 +527,11 @@ class GuardPolicy:
     secret_redaction_bytes: int = 0
     burst_window_s: float = 5.0
     burst_threshold: int = 30
+    burst_slow_window_s: float = 60.0
+    burst_slow_threshold: int = 100
     deny_ransom_burst: bool = False
+    deny_backup_tampering: bool = False
+    strict_suffix_allowlist: bool = False
 
     def __post_init__(self) -> None:
         if isinstance(self.secret_redaction_bytes, bool) or not isinstance(
@@ -496,6 +552,18 @@ class GuardPolicy:
             raise ValueError("burst_threshold must be an integer")
         if self.burst_threshold < 1:
             raise ValueError("burst_threshold must be at least one")
+        if isinstance(self.burst_slow_window_s, bool) or not isinstance(
+            self.burst_slow_window_s, (int, float)
+        ):
+            raise ValueError("burst_slow_window_s must be a number")
+        if float(self.burst_slow_window_s) <= 0:
+            raise ValueError("burst_slow_window_s must be positive")
+        if isinstance(self.burst_slow_threshold, bool) or not isinstance(
+            self.burst_slow_threshold, int
+        ):
+            raise ValueError("burst_slow_threshold must be an integer")
+        if self.burst_slow_threshold < 1:
+            raise ValueError("burst_slow_threshold must be at least one")
         cleaned: list[str] = []
         for entry in self.allowlist:
             text = str(entry).strip()
@@ -534,6 +602,18 @@ class GuardPolicy:
         trusted = tuple(
             part.strip() for part in raw_trusted.split(os.pathsep) if part.strip()
         )
+        try:
+            slow_window = float(
+                os.environ.get("TAUHAULITY_BURST_SLOW_WINDOW_S", BURST_SLOW_WINDOW_S)
+            )
+        except (TypeError, ValueError):
+            slow_window = BURST_SLOW_WINDOW_S
+        try:
+            slow_threshold = int(
+                os.environ.get("TAUHAULITY_BURST_SLOW_THRESHOLD", BURST_SLOW_THRESHOLD)
+            )
+        except (TypeError, ValueError):
+            slow_threshold = BURST_SLOW_THRESHOLD
         return cls(
             enforce=_env_flag(ENFORCE_ENV, False),
             deny_third_party_connect=_env_flag(DENY_CONNECT_ENV, True),
@@ -544,6 +624,12 @@ class GuardPolicy:
             trusted_paths=trusted,
             deny_egress_with_secrets=_env_flag(DENY_SECRET_EGRESS_ENV, True),
             deny_ransom_burst=_env_flag(DENY_RANSOM_BURST_ENV, False),
+            deny_backup_tampering=_env_flag(DENY_BACKUP_TAMPERING_ENV, False),
+            strict_suffix_allowlist=_env_flag(
+                "TAUHAULITY_STRICT_SUFFIX_ALLOWLIST", False
+            ),
+            burst_slow_window_s=slow_window,
+            burst_slow_threshold=slow_threshold,
         )
 
     def allows(self, provenance: Provenance) -> bool:
@@ -569,7 +655,11 @@ class GuardPolicy:
             "secret_redaction_bytes": self.secret_redaction_bytes,
             "burst_window_s": float(self.burst_window_s),
             "burst_threshold": self.burst_threshold,
+            "burst_slow_window_s": float(self.burst_slow_window_s),
+            "burst_slow_threshold": self.burst_slow_threshold,
             "deny_ransom_burst": self.deny_ransom_burst,
+            "deny_backup_tampering": self.deny_backup_tampering,
+            "strict_suffix_allowlist": self.strict_suffix_allowlist,
             "allowlist": list(self.allowlist),
         }
 
@@ -2058,6 +2148,8 @@ class BurstVerdict:
         dominance: Fraction of rename targets carrying that suffix (0.0-1.0).
         threshold: Volume threshold policy that was in force.
         examples: Up to five rename target paths, never file contents.
+        tier: 1 for the fast burst window, 2 for the low-and-slow window.
+        kind: "rename_burst" or "in_place_burst".
     """
 
     detected_at: float
@@ -2068,6 +2160,8 @@ class BurstVerdict:
     dominance: float
     threshold: int
     examples: tuple[str, ...] = ()
+    tier: int = 1
+    kind: str = "rename_burst"
 
     def as_dict(self) -> dict[str, Any]:
         """Return a JSON friendly mapping for the dossier and denial records."""
@@ -2081,6 +2175,8 @@ class BurstVerdict:
             "dominance": round(self.dominance, 4),
             "threshold": self.threshold,
             "examples": list(self.examples),
+            "tier": self.tier,
+            "kind": self.kind,
         }
 
 
@@ -2091,8 +2187,14 @@ class BurstTracker:
     it learns suffixes, never filenames, which is enough to separate a build wave
     from a rename wave and keeps memory proportional to the capacity.
 
+    Two rename windows run in parallel: the fast burst window (Tier 1) and the
+    low-and-slow window (Tier 2). A separate in-place overwrite counter watches
+    opens that carry a write mode.
+
     Attributes:
-        capacity: Maximum number of operations retained.
+        capacity: Maximum number of fast operations retained.
+        slow_capacity: Maximum number of slow operations retained.
+        inplace_capacity: Maximum number of in-place open records retained.
     """
 
     def __init__(
@@ -2100,14 +2202,22 @@ class BurstTracker:
         capacity: int = BURST_TRACKER_CAPACITY,
         known_suffix_limit: int = BURST_KNOWN_SUFFIX_LIMIT,
         example_limit: int = BURST_EXAMPLE_LIMIT,
+        slow_capacity: int = BURST_SLOW_CAPACITY,
+        inplace_capacity: int = BURST_TRACKER_CAPACITY,
     ) -> None:
         if capacity < 1:
             raise ValueError("capacity must be at least one")
+        if slow_capacity < 1:
+            raise ValueError("slow_capacity must be at least one")
+        if inplace_capacity < 1:
+            raise ValueError("inplace_capacity must be at least one")
         if known_suffix_limit < 1:
             raise ValueError("known_suffix_limit must be at least one")
         if example_limit < 1:
             raise ValueError("example_limit must be at least one")
         self._capacity = int(capacity)
+        self._slow_capacity = int(slow_capacity)
+        self._inplace_capacity = int(inplace_capacity)
         self._example_limit = int(example_limit)
         self._known: deque[str] = deque(maxlen=int(known_suffix_limit))
         self._ops: deque[tuple[float, str, str, str]] = deque(maxlen=self._capacity)
@@ -2116,20 +2226,55 @@ class BurstTracker:
         self._suffix_counts: dict[str, int] = {}
         self._suffix_examples: dict[str, deque[str]] = {}
         self._started_at: float | None = None
+        self._slow_ops: deque[tuple[float, str, str, str]] = deque(
+            maxlen=self._slow_capacity
+        )
+        self._slow_volume = 0
+        self._slow_rename_total = 0
+        self._slow_suffix_counts: dict[str, int] = {}
+        self._slow_suffix_examples: dict[str, deque[str]] = {}
+        self._slow_started_at: float | None = None
+        self._inplace_ops: deque[tuple[float, str, str]] = deque(
+            maxlen=self._inplace_capacity
+        )
         self._last_verdict: BurstVerdict | None = None
         self._verdicts = 0
 
     @property
     def capacity(self) -> int:
-        """Maximum number of retained operations."""
+        """Maximum number of retained fast operations."""
 
         return self._capacity
 
     @property
+    def slow_capacity(self) -> int:
+        """Maximum number of retained slow operations."""
+
+        return self._slow_capacity
+
+    @property
+    def inplace_capacity(self) -> int:
+        """Maximum number of retained in-place open records."""
+
+        return self._inplace_capacity
+
+    @property
     def size(self) -> int:
-        """Current number of retained operations (never above capacity)."""
+        """Current number of retained fast operations (never above capacity)."""
 
         return len(self._ops)
+
+    @property
+    def slow_size(self) -> int:
+        """Current number of retained slow operations."""
+
+        return len(self._slow_ops)
+
+    @property
+    def inplace_size(self) -> int:
+        """Current number of retained in-place open records."""
+
+        return len(self._inplace_ops)
 
     @property
     def verdicts(self) -> int:
@@ -2153,10 +2298,28 @@ class BurstTracker:
         """Forget every operation, learned suffix and counter."""
 
         self._clear_window()
+        self._clear_slow_window()
+        self._clear_inplace()
         self._known.clear()
         self._started_at = None
+        self._slow_started_at = None
         self._last_verdict = None
         self._verdicts = 0
+
+    def seed_known_suffixes(self, suffixes: object) -> int:
+        """Seed the safe suffix set from an iterable (for example git ls-files).
+
+        Returns:
+            The number of distinct suffixes added.
+        """
+
+        added = 0
+        for value in suffixes or ():
+            suffix = _path_suffix(str(value))
+            if suffix and suffix not in self._known:
+                self._learn(suffix)
+                added += 1
+        return added
 
     def snapshot(self) -> dict[str, Any]:
         """Return a JSON friendly view of the tracker state for the dossier."""
@@ -2164,6 +2327,10 @@ class BurstTracker:
         return {
             "capacity": self._capacity,
             "size": self.size,
+            "slow_capacity": self._slow_capacity,
+            "slow_size": self.slow_size,
+            "inplace_capacity": self._inplace_capacity,
+            "inplace_size": self.inplace_size,
             "verdicts": self._verdicts,
             "known_suffixes": list(self._known),
             "last_verdict": self._last_verdict.as_dict() if self._last_verdict else None,
@@ -2178,6 +2345,8 @@ class BurstTracker:
         now: float,
         window_s: float,
         threshold: int,
+        slow_window_s: float = 0.0,
+        slow_threshold: int = 0,
     ) -> BurstVerdict | None:
         """Feed one filesystem operation and return a verdict when one confirms.
 
@@ -2188,19 +2357,24 @@ class BurstTracker:
             now: Monotonic timestamp in seconds.
             window_s: Sliding window length in seconds.
             threshold: Destructive operations required inside the window.
+            slow_window_s: Low-and-slow window length; zero disables Tier 2.
+            slow_threshold: Destructive operations required inside the slow window.
 
         Returns:
             A BurstVerdict the first time both signals hold, else None. After a
-            verdict the window is cleared and the dominant suffix is learned, so a
-            sustained burst yields one verdict per full threshold window instead of
-            one verdict per operation.
+            verdict that window is cleared and the dominant suffix is learned, so
+            a sustained burst yields one verdict per full threshold window.
         """
 
         moment = float(now)
         window = float(window_s)
         limit = int(threshold)
+        slow_window = float(slow_window_s or 0.0)
+        slow_limit = int(slow_threshold or 0)
         if self._started_at is None:
             self._started_at = moment
+        if slow_limit and self._slow_started_at is None:
+            self._slow_started_at = moment
         self._ops.append(
             (
                 moment,
@@ -2209,9 +2383,20 @@ class BurstTracker:
                 _trim_path(target or ""),
             )
         )
+        if slow_limit:
+            self._slow_ops.append(
+                (
+                    moment,
+                    kind,
+                    _trim_path(source or ""),
+                    _trim_path(target or ""),
+                )
+            )
         suffix = ""
         if kind in _VOLUME_KINDS:
             self._volume += 1
+            if slow_limit:
+                self._slow_volume += 1
         if kind in _RENAME_KINDS:
             self._rename_total += 1
             suffix = _path_suffix(target)
@@ -2222,53 +2407,189 @@ class BurstTracker:
                     bucket = deque(maxlen=self._example_limit)
                     self._suffix_examples[suffix] = bucket
                 bucket.append(_trim_path(target or ""))
+            if slow_limit:
+                self._slow_rename_total += 1
+                if suffix:
+                    self._slow_suffix_counts[suffix] = (
+                        self._slow_suffix_counts.get(suffix, 0) + 1
+                    )
+                    slow_bucket = self._slow_suffix_examples.get(suffix)
+                    if slow_bucket is None:
+                        slow_bucket = deque(maxlen=self._example_limit)
+                        self._slow_suffix_examples[suffix] = slow_bucket
+                    slow_bucket.append(_trim_path(target or ""))
         self._prune(moment, window)
-        volume = self._volume
+        if slow_limit:
+            self._prune_slow(moment, slow_window)
         warming_up = (moment - self._started_at) <= window
         if warming_up:
             # The first window is the learning phase: suffixes seen here are part
             # of the process's existing activity and may never justify a verdict.
             if suffix:
                 self._learn(suffix)
+        else:
+            verdict = self._verdict_for(
+                self._volume,
+                self._rename_total,
+                self._suffix_counts,
+                self._suffix_examples,
+                window,
+                limit,
+                tier=1,
+            )
+            if verdict is not None:
+                self._verdicts += 1
+                self._last_verdict = verdict
+                self._record_known(verdict.suffix)
+                self._clear_window()
+                return verdict
+        if slow_limit and self._slow_started_at is not None:
+            slow_warming = (moment - self._slow_started_at) <= slow_window
+            if not slow_warming:
+                verdict = self._verdict_for(
+                    self._slow_volume,
+                    self._slow_rename_total,
+                    self._slow_suffix_counts,
+                    self._slow_suffix_examples,
+                    slow_window,
+                    slow_limit,
+                    tier=2,
+                )
+                if verdict is not None:
+                    self._verdicts += 1
+                    self._last_verdict = verdict
+                    self._record_known(verdict.suffix)
+                    self._clear_slow_window()
+                    return verdict
+        return None
+
+    def observe_inplace(
+        self,
+        path: str,
+        *,
+        now: float,
+        window_s: float = BURST_INPLACE_WINDOW_S,
+        threshold: int = BURST_INPLACE_THRESHOLD,
+    ) -> BurstVerdict | None:
+        """Feed one in-place write open and return a verdict when one confirms.
+
+        The open audit event carries the path and mode but not the buffer, so the
+        detector counts write opens and applies the suffix policy. A build wave
+        that writes known suffixes stays quiet; a uniform overwrite wave to a
+        denied or unknown suffix confirms.
+        """
+
+        moment = float(now)
+        window = float(window_s)
+        limit = int(threshold)
+        suffix = _path_suffix(path)
+        self._inplace_ops.append((moment, _trim_path(path), suffix))
+        self._prune_inplace(moment, window)
+        if len(self._inplace_ops) < limit:
             return None
-        if volume < limit:
-            return None
-        if self._rename_total < BURST_MIN_RENAME_SAMPLE or not self._suffix_counts:
+        counts: dict[str, int] = {}
+        for _moment, _path, value in self._inplace_ops:
+            if value:
+                counts[value] = counts.get(value, 0) + 1
+        if not counts:
             return None
         dominant_suffix, dominant_count = max(
-            self._suffix_counts.items(), key=lambda item: (item[1], item[0])
+            counts.items(), key=lambda item: (item[1], item[0])
         )
-        dominance = dominant_count / self._rename_total
+        if dominant_count < limit:
+            return None
+        if not self._suffix_is_risky(dominant_suffix):
+            return None
+        examples = tuple(
+            _path
+            for _moment, _path, value in self._inplace_ops
+            if value == dominant_suffix
+        )[: self._example_limit]
+        verdict = BurstVerdict(
+            detected_at=time.time(),
+            volume=len(self._inplace_ops),
+            window_s=window,
+            rename_count=0,
+            suffix=dominant_suffix,
+            dominance=dominant_count / len(self._inplace_ops),
+            threshold=limit,
+            examples=examples,
+            tier=1,
+            kind="in_place_burst",
+        )
+        self._verdicts += 1
+        self._last_verdict = verdict
+        self._clear_inplace()
+        return verdict
+
+    def _verdict_for(
+        self,
+        volume: int,
+        rename_total: int,
+        suffix_counts: dict[str, int],
+        suffix_examples: dict[str, deque[str]],
+        window: float,
+        limit: int,
+        *,
+        tier: int,
+    ) -> BurstVerdict | None:
+        if volume < limit:
+            return None
+        if rename_total < BURST_MIN_RENAME_SAMPLE or not suffix_counts:
+            return None
+        dominant_suffix, dominant_count = max(
+            suffix_counts.items(), key=lambda item: (item[1], item[0])
+        )
+        dominance = dominant_count / rename_total
         if dominance < BURST_DOMINANCE:
             return None
-        if dominant_suffix in self._known:
+        if not self._suffix_is_risky(dominant_suffix):
             return None
-        examples = self._suffix_examples.get(dominant_suffix)
-        verdict = BurstVerdict(
+        examples = suffix_examples.get(dominant_suffix)
+        return BurstVerdict(
             detected_at=time.time(),
             volume=volume,
             window_s=window,
-            rename_count=self._rename_total,
+            rename_count=rename_total,
             suffix=dominant_suffix,
             dominance=dominance,
             threshold=limit,
             examples=tuple(examples) if examples else (),
+            tier=tier,
+            kind="rename_burst",
         )
-        self._verdicts += 1
-        self._last_verdict = verdict
-        self._learn(dominant_suffix)
-        self._clear_window()
-        return verdict
+
+    def _suffix_is_risky(self, suffix: str) -> bool:
+        """Apply the suppress/learned set, the deny list and the safe list."""
+
+        if not suffix:
+            return False
+        if suffix in self._known:
+            return False
+        if suffix in _DENY_SUFFIXES:
+            return True
+        if suffix in _SAFE_SUFFIXES:
+            return False
+        return True
 
     def _learn(self, suffix: str) -> None:
-        """Remember an existing suffix, keeping the bounded FIFO order."""
+        """Remember an existing suffix observed safely during warm-up."""
+
+        if not suffix or suffix in self._known:
+            return
+        if suffix in _DENY_SUFFIXES:
+            return
+        self._known.append(suffix)
+
+    def _record_known(self, suffix: str) -> None:
+        """Record a post-verdict suffix so one wave yields one verdict."""
 
         if not suffix or suffix in self._known:
             return
         self._known.append(suffix)
 
     def _clear_window(self) -> None:
-        """Drop every retained operation and reset the incremental counters."""
+        """Drop every retained fast operation and reset the incremental counters."""
 
         self._ops.clear()
         self._volume = 0
@@ -2276,8 +2597,22 @@ class BurstTracker:
         self._suffix_counts.clear()
         self._suffix_examples.clear()
 
+    def _clear_slow_window(self) -> None:
+        """Drop every retained slow operation and reset the slow counters."""
+
+        self._slow_ops.clear()
+        self._slow_volume = 0
+        self._slow_rename_total = 0
+        self._slow_suffix_counts.clear()
+        self._slow_suffix_examples.clear()
+
+    def _clear_inplace(self) -> None:
+        """Drop every retained in-place open record."""
+
+        self._inplace_ops.clear()
+
     def _prune(self, now: float, window_s: float) -> None:
-        """Drop operations older than the window and keep every counter exact."""
+        """Drop fast operations older than the window and keep counters exact."""
 
         while self._ops and (now - self._ops[0][0]) > window_s:
             _moment, kind, _source, target = self._ops.popleft()
@@ -2303,6 +2638,40 @@ class BurstTracker:
             self._volume = 0
         if self._rename_total < 0:
             self._rename_total = 0
+
+    def _prune_slow(self, now: float, window_s: float) -> None:
+        """Drop slow operations older than the window and keep counters exact."""
+
+        while self._slow_ops and (now - self._slow_ops[0][0]) > window_s:
+            _moment, kind, _source, target = self._slow_ops.popleft()
+            if kind in _VOLUME_KINDS:
+                self._slow_volume -= 1
+            if kind in _RENAME_KINDS:
+                self._slow_rename_total -= 1
+                suffix = _path_suffix(target)
+                if suffix:
+                    remaining = self._slow_suffix_counts.get(suffix, 0) - 1
+                    if remaining > 0:
+                        self._slow_suffix_counts[suffix] = remaining
+                    else:
+                        self._slow_suffix_counts.pop(suffix, None)
+                        self._slow_suffix_examples.pop(suffix, None)
+                    bucket = self._slow_suffix_examples.get(suffix)
+                    if bucket:
+                        try:
+                            bucket.popleft()
+                        except IndexError:
+                            pass
+        if self._slow_volume < 0:
+            self._slow_volume = 0
+        if self._slow_rename_total < 0:
+            self._slow_rename_total = 0
+
+    def _prune_inplace(self, now: float, window_s: float) -> None:
+        """Drop in-place open records older than the window."""
+
+        while self._inplace_ops and (now - self._inplace_ops[0][0]) > window_s:
+            self._inplace_ops.popleft()
 
 
 class AuditGuard:
@@ -2972,7 +3341,31 @@ class AuditGuard:
                 now=time.monotonic(),
                 window_s=self._policy.burst_window_s,
                 threshold=self._policy.burst_threshold,
+                slow_window_s=self._policy.burst_slow_window_s,
+                slow_threshold=self._policy.burst_slow_threshold,
             )
+        except BaseException:
+            self._errors += 1
+            return
+        if verdict is not None:
+            self._record_ransom_burst(verdict)
+
+    def _observe_open_write_event(self, event: str, args: tuple[Any, ...]) -> None:
+        """Feed one in-place write open to the burst tracker.
+
+        The open audit event carries the path and mode but not the buffer, so the
+        tracker counts write opens and applies the suffix policy. The tracker runs
+        in watch mode too, exactly like the destructive-event path.
+        """
+
+        try:
+            path = _coerce_path(args[0]) if args else None
+            if path is None:
+                return
+            mode = args[1] if len(args) > 1 else None
+            if not _is_write_mode(mode):
+                return
+            verdict = self._burst.observe_inplace(path, now=time.monotonic())
         except BaseException:
             self._errors += 1
             return
@@ -2995,6 +3388,8 @@ class AuditGuard:
             f"{verdict.rename_count} rename targets sharing suffix '{verdict.suffix}'"
         )
         extra = verdict.as_dict()
+        if "kind" in extra:
+            extra["burst_kind"] = extra.pop("kind")
         extra["flag"] = "deny_ransom_burst"
         enforce = self._policy.enforce and self._policy.deny_ransom_burst
         message = detection + (" by deny_ransom_burst" if enforce else "")

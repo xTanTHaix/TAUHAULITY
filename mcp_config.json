@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "tauhaulity": {
+      "command": "python",
+      "args": [
+        "-m",
+        "tauhaulity.mcp"
+      ],
+      "env": {
+        "PYTHONPATH": "${PLUGIN_ROOT}",
+        "PYTHONUNBUFFERED": "1",
+        "PYTHONUTF8": "1",
+        "PYTHONIOENCODING": "utf-8",
+        "TAUHAULITY_NO_AUTO": "1"
+      }
+    }
+  }
+}

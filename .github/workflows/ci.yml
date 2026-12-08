@@ -37,8 +37,17 @@ jobs:
       - name: Install test dependency
         run: python -m pip install --upgrade pip pytest
 
+      - name: Zero-third-party isolated import check
+        run: python -S -c "import tauhaulity, tauhaulity.bridge, tauhaulity.defense, tauhaulity.mcp"
+
       - name: Default suite
         run: python -m pytest --no-header
+
+      - name: Build and verify release artifacts
+        if: matrix.python-version == '3.13'
+        run: |
+          python scripts/build_release.py
+          python -m pytest tests/test_release_artifacts.py --no-header
 
       - name: Corpus suite
         if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.13'
@@ -49,8 +58,12 @@ jobs:
         run: python scripts/make_demo.py --check
 
   rust:
-    name: Rust crate
-    runs-on: ubuntu-latest
+    name: Rust crate (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -59,7 +72,21 @@ jobs:
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          components: rustfmt, clippy
+
+      - name: cargo fmt check
+        working-directory: rust_silicon_shield
+        run: cargo fmt --all -- --check
+
+      - name: cargo clippy
+        working-directory: rust_silicon_shield
+        run: cargo clippy --all-targets -- -D warnings
 
       - name: cargo test
         working-directory: rust_silicon_shield
         run: cargo test
+
+      - name: cargo release build
+        working-directory: rust_silicon_shield
+        run: cargo build --release

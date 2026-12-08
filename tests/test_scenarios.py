@@ -293,7 +293,10 @@ def test_sources_and_docs_are_latin_script_only() -> None:
     for path in root.rglob("*"):
         if not path.is_file() or path.suffix not in {".py", ".md", ".txt", ".toml"}:
             continue
-        if ".tooling" in path.parts or "__pycache__" in path.parts:
+        rel_parts = path.relative_to(root).parts
+        if "__pycache__" in rel_parts or any(
+            part.startswith(".") and part != ".github" for part in rel_parts[:-1]
+        ):
             continue
         text = path.read_text(encoding="utf-8", errors="ignore")
         if any(any(low <= ord(char) < high for low, high in ranges) for char in text):

@@ -362,6 +362,21 @@ def _configure_symbols(lib: Any) -> None:
     lib.tauhaulity_shannon.restype = ctypes.c_double
     lib.tauhaulity_qpc.argtypes = []
     lib.tauhaulity_qpc.restype = ctypes.c_uint64
+    gf128_sym = getattr(lib, "tauhaulity_gf128_tag", None)
+    if gf128_sym is not None:
+        gf128_sym.argtypes = [
+            ctypes.c_char_p,
+            ctypes.c_char_p,
+            ctypes.c_size_t,
+            ctypes.c_char_p,
+            ctypes.c_size_t,
+            ctypes.c_void_p,
+        ]
+        gf128_sym.restype = ctypes.c_int
+    zero_sym = getattr(lib, "tauhaulity_secure_zero", None)
+    if zero_sym is not None:
+        zero_sym.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+        zero_sym.restype = ctypes.c_int
 
 
 def _load_library(path: Path) -> tuple[Any, str]:
@@ -432,6 +447,22 @@ def _verify_parity(lib: Any, path: Path) -> None:
         if current < previous:
             raise _NativeRejected(f"{path.name}: performance counter is not monotonic")
         previous = current
+    gf128_sym = getattr(lib, "tauhaulity_gf128_tag", None)
+    if gf128_sym is not None:
+        # Cross-verify NIST SP 800-38D Test Case 2 vector before trusting native GF(2^128).
+        h_vec = bytes.fromhex("66e94bd4ef8a2c3b884cfa59ca342b2e")
+        c_vec = bytes.fromhex("0388dace60b6a392f328c2b971b2fe78")
+        expected_vec = bytes.fromhex("f38cbb1ad69223dcc3457ae5b6b0f885")
+        out_16 = ctypes.create_string_buffer(16)
+        st = int(gf128_sym(h_vec, b"", 0, c_vec, len(c_vec), ctypes.cast(out_16, ctypes.c_void_p)))
+        if st != 0 or out_16.raw != expected_vec:
+            raise _NativeRejected(f"{path.name}: gf128 NIST vector mismatch")
+    zero_sym = getattr(lib, "tauhaulity_secure_zero", None)
+    if zero_sym is not None:
+        probe_buf = ctypes.create_string_buffer(b"\x5a" * 16, 16)
+        st = int(zero_sym(ctypes.cast(probe_buf, ctypes.c_void_p), 16))
+        if st != 0 or probe_buf.raw != (b"\x00" * 16):
+            raise _NativeRejected(f"{path.name}: secure_zero verification failed")
 
 
 class ShieldEngine:
@@ -719,6 +750,51 @@ class ShieldEngine:
         """
 
         return self._run_page_call("unlock_pages", buffer, size)
+
+    def gf128_hash(self, h_bytes: bytes, aad: bytes, msg: bytes) -> bytes | None:
+        """Return 16-byte GHASH using verified Rust native symbol, or None."""
+        lib = self._lib
+        if lib is None:
+            return None
+        sym = getattr(lib, "tauhaulity_gf128_tag", None)
+        if sym is None or len(h_bytes) != 16:
+            return None
+        try:
+            out = ctypes.create_string_buffer(16)
+            status = int(
+                sym(
+                    _as_bytes(h_bytes),
+                    _as_bytes(aad),
+                    len(aad),
+                    _as_bytes(msg),
+                    len(msg),
+                    ctypes.cast(out, ctypes.c_void_p),
+                )
+            )
+            if status == 0:
+                return out.raw
+            self._downgrade(f"native gf128 returned status {status}")
+        except Exception as exc:
+            self._downgrade(f"native gf128 failed: {type(exc).__name__}: {exc}")
+        return None
+
+    def secure_zero(self, buffer: Any, size: int | None = None) -> int:
+        """Overwrite writable buffer via Rust volatile zeroization; returns 0 on success else -1."""
+        lib = self._lib
+        if lib is None:
+            return -1
+        sym = getattr(lib, "tauhaulity_secure_zero", None)
+        if sym is None:
+            return -1
+        region = _buffer_region(buffer, size)
+        if region is None:
+            return -1
+        address, length = region
+        try:
+            return int(sym(ctypes.c_void_p(address), length))
+        except Exception as exc:
+            self._downgrade(f"native secure_zero failed: {type(exc).__name__}: {exc}")
+            return -1
 
     def _run_page_call(self, name: str, buffer: Any, size: int | None) -> bool:
         """Invoke a platform page primitive defensively."""

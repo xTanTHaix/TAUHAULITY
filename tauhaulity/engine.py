@@ -99,6 +99,19 @@ def resolve_target(target: str | Path) -> Path:
     return resolved if resolved.is_dir() else resolved.parent
 
 
+def _resolve_bridge_router():
+    """Return DEFAULT_ROUTER unless disabled by TAUHAULITY_NO_BRIDGE or unavailable."""
+    raw = os.environ.get("TAUHAULITY_NO_BRIDGE", "").strip().lower()
+    if raw in {"1", "true", "yes", "on"}:
+        return None
+    try:
+        from tauhaulity.bridge import DEFAULT_ROUTER
+
+        return DEFAULT_ROUTER
+    except ImportError:
+        return None
+
+
 def _probe_all(ctx: ScanContext) -> tuple[list[str], list[str]]:
     """Run every discovered pillar, containing per pillar failures.
 
@@ -110,12 +123,15 @@ def _probe_all(ctx: ScanContext) -> tuple[list[str], list[str]]:
     warnings: list[str] = []
     failed: list[str] = []
     probes = load_pillars(strict=False)
+    bridge_router = _resolve_bridge_router()
     seen: set[int] = set()
     for probe in probes:
         spec = probe.spec
         seen.add(spec.number)
         try:
             finding = probe.probe(ctx)
+            if bridge_router is not None:
+                finding = bridge_router.enhance(ctx, finding)
             ctx.record(finding)
         except Exception as exc:  # a broken probe must not abort the scan
             status = spec.default_status

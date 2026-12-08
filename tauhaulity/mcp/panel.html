@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Tauhaulity Shield</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0b0f14;
+    --card: #121821;
+    --border: #253041;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --cyan: #22d3ee;
+    --green: #4ade80;
+    --amber: #f59e0b;
+    --red: #f85149;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 12px;
+    background: var(--bg); color: var(--text);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+  }
+  .top {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 12px; background: var(--card);
+    border: 1px solid var(--border); border-radius: 8px; margin-bottom: 10px;
+  }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+  .badge {
+    padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 700;
+    background: #172536; color: var(--cyan); border: 1px solid #1e3a5f;
+  }
+  .badge.safe { color: var(--green); border-color: #1f6f3c; background: #0f291a; }
+  .badge.risk { color: var(--amber); border-color: #92400e; background: #2d1b06; }
+  .badge.crit { color: var(--red); border-color: #7f1d1d; background: #2d0d0d; }
+  .row { display: flex; align-items: center; gap: 8px; }
+  button {
+    background: #1a2433; color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 10px; cursor: pointer; font: inherit;
+  }
+  button:hover { border-color: var(--cyan); }
+  .grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px;
+  }
+  .pillar {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 7px; padding: 8px 10px;
+  }
+  .pillar-hdr { display: flex; justify-content: space-between; margin-bottom: 4px; font-weight: 700; }
+  .detail { color: var(--muted); font-size: 11px; word-break: break-word; }
+  .log {
+    margin-top: 10px; padding: 8px 10px; background: var(--card);
+    border: 1px solid var(--border); border-radius: 7px; max-height: 140px; overflow-y: auto;
+  }
+  .op-line { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+  .px-ring {
+    width: 12px; height: 12px; display: inline-grid; grid-template-columns: repeat(3, 3px);
+    gap: 1px; flex: 0 0 auto;
+  }
+  .px-cell { width: 3px; height: 3px; border-radius: 1px; background: #1e293b; transition: background 60ms linear, box-shadow 60ms linear; }
+  .px-cell.on { background: var(--cyan); box-shadow: 0 0 6px var(--cyan); }
+  .done-tick { color: var(--green); font-weight: 700; width: 12px; text-align: center; }
+</style>
+</head>
+<body>
+  <div class="top">
+    <div class="brand">
+      <span>TAUHAULITY SHIELD</span>
+      <span id="verdictBadge" class="badge">READY</span>
+      <span id="scoreText" class="detail">--/100</span>
+    </div>
+    <div class="row">
+      <button id="scanBtn">Run Audit</button>
+      <button id="bridgeBtn">Bridge Health</button>
+    </div>
+  </div>
+  <div id="grid" class="grid"></div>
+  <div id="log" class="log"></div>
+<script>
+const RING_ORDER = [0, 1, 2, 5, 8, 7, 6, 3];
+const gridEl = document.getElementById("grid");
+const logEl = document.getElementById("log");
+const verdictEl = document.getElementById("verdictBadge");
+const scoreEl = document.getElementById("scoreText");
+let reqSeq = 1;
+let ringTimer = null;
+
+function createRingElement() {
+  const wrap = document.createElement("span");
+  wrap.className = "px-ring";
+  for (let i = 0; i < 9; i++) {
+    const c = document.createElement("span");
+    c.className = "px-cell";
+    wrap.appendChild(c);
+  }
+  return wrap;
+}
+
+function logOp(label, running = true) {
+  const row = document.createElement("div");
+  row.className = "op-line";
+  const ts = new Date().toTimeString().slice(0, 8);
+  const icon = running ? createRingElement() : Object.assign(document.createElement("span"), { className: "done-tick", textContent: "\u2713" });
+  const txt = document.createElement("span");
+  txt.textContent = `[${ts}] ${label}`;
+  row.append(icon, txt);
+  logEl.prepend(row);
+  if (running) {
+    let idx = 0;
+    const cells = icon.querySelectorAll(".px-cell");
+    const id = setInterval(() => {
+      cells.forEach((el) => el.classList.remove("on"));
+      const a = RING_ORDER[idx % 8];
+      const b = RING_ORDER[(idx + 7) % 8];
+      cells[a].classList.add("on");
+      cells[b].classList.add("on");
+      idx++;
+    }, 85);
+    return () => {
+      clearInterval(id);
+      const tick = document.createElement("span");
+      tick.className = "done-tick";
+      tick.textContent = "\u2713";
+      icon.replaceWith(tick);
+    };
+  }
+  return () => {};
+}
+
+function renderAudit(data) {
+  const v = data.verdict || "UNKNOWN";
+  verdictEl.textContent = v;
+  verdictEl.className = "badge " + (v === "SAFE" ? "safe" : v === "CRITICAL" ? "crit" : "risk");
+  if (data.score != null) {
+    scoreEl.textContent = `${data.score}/100 (grade ${data.grade || "-"}) · risk ${data.risk ?? 0}`;
+  }
+  gridEl.innerHTML = "";
+  for (const f of (data.findings || [])) {
+    const card = document.createElement("div");
+    card.className = "pillar";
+    const hdr = document.createElement("div");
+    hdr.className = "pillar-hdr";
+    const title = document.createElement("span");
+    title.textContent = `P${String(f.pillar).padStart(2, "0")}`;
+    const st = document.createElement("span");
+    st.textContent = `${f.status} (${f.risk})`;
+    hdr.append(title, st);
+    const det = document.createElement("div");
+    det.className = "detail";
+    det.textContent = f.detail || "";
+    card.append(hdr, det);
+    gridEl.appendChild(card);
+  }
+}
+
+window.addEventListener("message", (ev) => {
+  const msg = ev.data;
+  if (!msg || !msg.result) return;
+  const payload = msg.result.structuredContent;
+  if (payload && payload.findings) renderAudit(payload);
+});
+
+function callHostTool(name, args) {
+  const finish = logOp(`Running ${name}...`, true);
+  window.parent.postMessage({ jsonrpc: "2.0", id: reqSeq++, method: "tools/call", params: { name, arguments: args } }, "*");
+  setTimeout(finish, 400);
+}
+
+document.getElementById("scanBtn").onclick = () => callHostTool("tauhaulity_audit", { target: "." });
+document.getElementById("bridgeBtn").onclick = () => callHostTool("tauhaulity_bridge_health", {});
+logOp("Tauhaulity Shield panel initialized", false);
+</script>
+</body>
+</html>
