@@ -1,7 +1,7 @@
 <h1 align="center">TAUHAULITY</h1>
 
 <p align="center">
-  <img src="docs/TAUHAULITY_Shield_Banner.jpg" alt="TAUHAULITY: Zero-Dependency Project Shield" width="880">
+  <img src="docs/TAUHAULITY_Shield_Banner.png" alt="TAUHAULITY: Zero-Dependency Project Shield" width="880">
 </p>
 
 <div align="center">
@@ -677,7 +677,8 @@ Its scope is narrower than an EDR and its evidence is deeper than a linter's: it
 
 </details>
 
-## Dossiers and verification
+<a id="dossiers-and-verification"></a>
+<details><summary><strong>Dossiers and verification</strong> - Signed report formats, key sources and strict tamper checks</summary>
 
 ### Formats
 
@@ -703,7 +704,10 @@ Verification semantics are deliberately strict: a CRLF conversion, a BOM, a miss
 
 ---
 
-## Policy and the sign-off form
+</details>
+
+<a id="policy-and-the-sign-off-form"></a>
+<details><summary><strong>Policy and the sign-off form</strong> - Declarative settings driven from dossier checkboxes</summary>
 
 Every dossier ends with a machine-readable form. Edit it, run `tauhaulity apply <report.md>`, and the policy file becomes the engine's configuration.
 
@@ -720,6 +724,8 @@ Every dossier ends with a machine-readable form. Edit it, run `tauhaulity apply 
 The parser raises `FormError` with the line number instead of silently ignoring a key it cannot read.
 
 ---
+
+</details>
 
 <a id="architecture"></a>
 <details><summary><strong>Architecture</strong> - Module layout, scan flow, core primitives, adding a pillar</summary>

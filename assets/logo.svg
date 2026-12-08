@@ -1,6 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
-  <rect width="128" height="128" rx="24" fill="#0b0f14"/>
-  <path d="M64 16L104 32V62C104 88 86 106 64 114C42 106 24 88 24 62V32L64 16Z" fill="#121821" stroke="#22d3ee" stroke-width="5"/>
-  <path d="M64 28L92 40V61C92 80 79 94 64 101C49 94 36 80 36 61V40L64 28Z" fill="#0e1a29"/>
-  <path d="M51 64L60 73L79 52" fill="none" stroke="#4ade80" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <rect width="256" height="256" rx="52" fill="#0B0F14"/>
+  <rect x="10" y="10" width="236" height="236" rx="44" fill="none" stroke="#1E293B" stroke-width="2"/>
+  <!-- Swiss Bauhaus octagonal containment prism -->
+  <polygon points="88,42 168,42 214,88 214,168 168,214 88,214 42,168 42,88" fill="none" stroke="#1E3A5F" stroke-width="4"/>
+  <!-- Electric cyan corner facets -->
+  <polyline points="42,112 42,88 88,42 112,42" fill="none" stroke="#06B6D4" stroke-width="7" stroke-linecap="square"/>
+  <polyline points="214,144 214,168 168,214 144,214" fill="none" stroke="#06B6D4" stroke-width="7" stroke-linecap="square"/>
+  <!-- Negative/positive crisp Swiss T bar -->
+  <rect x="74" y="78" width="108" height="26" rx="3" fill="#F8FAFC"/>
+  <rect x="115" y="114" width="26" height="68" rx="3" fill="#F8FAFC"/>
+  <rect x="156" y="114" width="26" height="26" rx="3" fill="#06B6D4"/>
 </svg>
