@@ -28,7 +28,7 @@
 > [!NOTE]
 > Every number in this README was measured on the machine described in **[Verified test matrix](#verified-test-matrix)**. Where a mechanism is a capability report rather than an enforcement hook, it is listed explicitly in **[Enforced vs reported](#enforced-vs-reported)**.
 
-## Navigation
+<details><summary><strong>Navigation</strong> - quick links to every section</summary>
 
 | Section | What you get |
 |---|---|
@@ -51,6 +51,8 @@
 | [Limitations](#limitations) | What it does not do |
 | [Development](#development) | Tests, matrix runner, adding a pillar |
 | [Changelog](#changelog) | What changed in each version |
+
+</details>
 
 ---
 
@@ -290,7 +292,8 @@ tauhaulity verify report.md --no-machine-key        # require an explicit or env
 
 ---
 
-## What the detectors actually catch
+<a id="what-the-detectors-actually-catch"></a>
+<details><summary><strong>What the detectors actually catch</strong> - red-team corpus (100/100) and runtime corpus (30/30)</summary>
 
 Claims about detection are worth nothing without a measurement. This repository ships a **red-team corpus of 100 scenarios** (tests/corpus_cases.py), each one a real fixture tree plus the verdict a security review would expect. Every case runs the shipped engine end to end.
 
@@ -329,6 +332,8 @@ python -m pytest tests/test_runtime_corpus.py -o addopts= -q
 | Honeytoken traps (deploy, alert on read, no clobber, scoped removal, corrupt manifest, visibly fake decoys) | 10 | 100% |
 | Memory baseline (capture, changed, missing, new, corrupt store, byte budget, read-only scan, probe) | 10 | 100% |
 | Watch backends (selection, detection, prompt stop, duration, freeze gating, protected PIDs, vanished file, idle CPU, canary) | 10 | 100% |
+
+</details>
 
 <details><summary><strong>What each detector really is</strong> - mechanism and honest boundary per detector</summary>
 
@@ -370,7 +375,8 @@ Safety rails on the new surface:
 
 </details>
 
-## The scorecard: score, ceiling, grade, and where the points went
+<a id="the-scorecard"></a>
+<details><summary><strong>The scorecard</strong> - score out of 100, letter grade, aggregate risk and deduction ledger</summary>
 
 A bare "risk 4.5" answers nothing. Every scan now produces a bounded score with an explicit ceiling, a letter grade, and a ledger that names each deduction, its evidence and how to earn the points back.
 
@@ -393,6 +399,8 @@ The rule is simple enough to reproduce by hand: every pillar carries a normal sh
 tauhaulity audit . --export json     # scorecard.score, scorecard.grade, scorecard.deductions[]
 tauhaulity audit . --export md       # SEC 0 renders the same numbers as a table
 ```
+
+</details>
 
 <a id="does-it-survive-real-use"></a>
 <details><summary><strong>Does it survive real use</strong> - one hundred scripted command journeys, exit code and output checked</summary>
@@ -806,7 +814,8 @@ Drop `p13_your_name.py` into tauhaulity/pillars exposing `SPEC = SPEC_BY_KEY["yo
 
 </details>
 
-## Native engine tiers
+<a id="native-engine-tiers"></a>
+<details><summary><strong>Native engine tiers</strong> - rust, ctypes, python and how to build the native tier</summary>
 
 ```mermaid
 flowchart LR
@@ -849,7 +858,7 @@ The loader verifies the library against Python before trusting it and searches `
 
 Build artifacts are not shipped: a clean checkout starts on the ctypes tier and the build is one command away.
 
----
+</details>
 
 <details><summary><strong>Supported operating systems</strong> - Windows and Linux families verified end to end</summary>
 
@@ -897,7 +906,8 @@ python tests/run_all_platforms.py --include-wsl --json
 
 </details>
 
-## Benchmarks
+<a id="benchmarks"></a>
+<details><summary><strong>Benchmarks</strong> - reproducible latency and throughput numbers (rust vs ctypes)</summary>
 
 Measured with `tauhaulity bench`, which runs the real code paths and disables telemetry so measurement never mutates the target.
 
@@ -916,13 +926,12 @@ Delivered state, scanning this repository (which contains the red-team fixtures,
 
 The native tier earns its place on the entropy path, about 170 times faster, which is what makes the ransomware radar affordable. SHA-256 stays on hashlib because OpenSSL beats the dependency-free Rust implementation.
 
----
+</details>
 
-## Limitations
+<a id="limitations"></a>
+<details><summary><strong>Limitations: Platform and packaging</strong> - OS, Python version, free-threaded and artifact boundaries</summary>
 
 Every item below is a boundary of this version. Where the limit cannot be fixed in code, it is written down here.
-
-### Platform and packaging
 
 | Limit | Detail |
 |---|---|
@@ -931,6 +940,8 @@ Every item below is a boundary of this version. Where the limit cannot be fixed 
 | Python 3.12 minimum | The interpreter guard uses PEP-578 and PEP-669; on 3.11 the CLI imports but `doctor` refuses by design rather than running with a weaker guarantee |
 | Free-threaded builds | Verified on 3.13t, 3.14t and 3.15t. The PID-verified seqlock has no true no-GIL stress harness beyond the suite, so a race under sustained parallel load is not proven impossible |
 | Release artifacts are unsigned | The wheel and zipapp ship with SHA256SUMS, but there is no code signing, no attestation and no PyPI publication in this repository |
+
+</details>
 
 <a id="detection-boundaries"></a>
 <details><summary><strong>Detection boundaries</strong> - What the detectors cannot see, and why</summary>
