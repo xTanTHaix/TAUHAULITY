@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import traceback
 from collections.abc import Sequence
@@ -44,6 +45,15 @@ class ToolSpec:
 
 ALLOWED_ROOTS_ENV: Final[str] = "TAUHAULITY_MCP_ALLOWED_ROOTS"
 MAX_LSP_CONTENT_LENGTH: Final[int] = 4 * 1024 * 1024
+_WINDOWS_DRIVE_OR_UNC_RE: Final[re.Pattern[str]] = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\)")
+
+
+def _reject_foreign_absolute_path(raw: str) -> None:
+    """Fail closed when a POSIX host receives a Windows drive-letter or UNC path."""
+    if os.name != "nt" and _WINDOWS_DRIVE_OR_UNC_RE.match(raw):
+        raise PermissionError(
+            f"MCP path access denied: foreign absolute path '{raw}' is not permitted"
+        )
 
 
 def _allowed_roots(root_dir: Path | None = None) -> tuple[Path, ...]:
@@ -84,6 +94,7 @@ def _ensure_allowed_path(
 
 def _resolve_target(args: dict[str, Any], *, root_dir: Path | None = None) -> Path:
     raw = str(args.get("target") or ".").strip()
+    _reject_foreign_absolute_path(raw)
     candidate = Path(raw)
     if not candidate.is_absolute() and root_dir is not None:
         candidate = root_dir / candidate
@@ -186,6 +197,7 @@ def _tool_verify_dossier(args: dict[str, Any], *, root_dir: Path | None = None) 
     raw = str(args.get("report") or "").strip()
     if not raw:
         raise ValueError("missing required 'report' path")
+    _reject_foreign_absolute_path(raw)
     candidate = Path(raw)
     if not candidate.is_absolute() and root_dir is not None:
         candidate = root_dir / candidate

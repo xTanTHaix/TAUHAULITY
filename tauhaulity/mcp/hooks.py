@@ -296,7 +296,7 @@ def evaluate_pre_tool_use(event: dict[str, Any]) -> dict[str, Any]:
         pip_match = _PIP_INSTALL_RE.search(cmd)
         if pip_match:
             tokens = [tok.strip("=<>~![],\"'") for tok in pip_match.group(1).split() if not tok.startswith("-")]
-            pkgs = [re.split(r"[=<>~!]", t, 1)[0] for t in tokens if t]
+            pkgs = [re.split(r"[=<>~!]", t, maxsplit=1)[0] for t in tokens if t]
             alerts = check_confusion_candidates(pkgs, _TOP_PYPI)
             if alerts:
                 summary = ", ".join(f"{decl}~={cand}" for decl, cand, _d in alerts[:3])
