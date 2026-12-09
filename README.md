@@ -28,7 +28,7 @@
 > [!NOTE]
 > Every number in this README was measured on the machine described in **[Verified test matrix](#verified-test-matrix)**. Where a mechanism is a capability report rather than an enforcement hook, it is listed explicitly in **[Enforced vs reported](#enforced-vs-reported)**.
 
-<details><summary><strong>Navigation</strong> - quick links to every section</summary>
+<details><summary>🧭 <strong>Navigation</strong> - quick links to every section</summary>
 
 | Section | What you get |
 |---|---|
@@ -56,7 +56,8 @@
 
 ---
 
-## Start in 60 seconds
+<a id="start-in-60-seconds"></a>
+## ⚡ Start in 60 seconds
 
 ### Route A: single file, no install (shipped in this repository)
 
@@ -96,7 +97,8 @@ All three routes run identical code. The only difference is how the command is i
 
 ---
 
-## What one command gives you
+<a id="what-one-command-gives-you"></a>
+## 🖥️ What one command gives you
 
 ```text
 $ tauhaulity
@@ -136,7 +138,8 @@ Files written (all atomic, temp file plus rename):
 
 ---
 
-## Five-minute setup
+<a id="five-minute-setup"></a>
+## 🛠️ Five-minute setup
 
 ```console
 $ tauhaulity setup .
@@ -166,7 +169,7 @@ What setup deliberately does **not** do:
 ---
 
 <a id="command-reference"></a>
-<details><summary><strong>Command reference</strong> - all 27 commands, exit codes and files</summary>
+<details><summary>⌨️ <strong>Command reference</strong> - all 27 commands, exit codes and files</summary>
 
 | Command | Purpose | Mutates state? |
 |---|---|---|
@@ -222,7 +225,7 @@ What setup deliberately does **not** do:
 </details>
 
 <a id="daily-workflows"></a>
-<details><summary><strong>Daily workflows</strong> - copy-paste recipes for each tool</summary>
+<details><summary>🔁 <strong>Daily workflows</strong> - copy-paste recipes for each tool</summary>
 
 ### Recover a deleted file
 
@@ -293,7 +296,7 @@ tauhaulity verify report.md --no-machine-key        # require an explicit or env
 ---
 
 <a id="what-the-detectors-actually-catch"></a>
-<details><summary><strong>What the detectors actually catch</strong> - red-team corpus (100/100) and runtime corpus (30/30)</summary>
+<details><summary>🎯 <strong>What the detectors actually catch</strong> - red-team corpus (100/100) and runtime corpus (30/30)</summary>
 
 Claims about detection are worth nothing without a measurement. This repository ships a **red-team corpus of 100 scenarios** (tests/corpus_cases.py), each one a real fixture tree plus the verdict a security review would expect. Every case runs the shipped engine end to end.
 
@@ -335,7 +338,7 @@ python -m pytest tests/test_runtime_corpus.py -o addopts= -q
 
 </details>
 
-<details><summary><strong>What each detector really is</strong> - mechanism and honest boundary per detector</summary>
+<details><summary>🔍 <strong>What each detector really is</strong> - mechanism and honest boundary per detector</summary>
 
 ### What each detector really is
 
@@ -355,7 +358,7 @@ python -m pytest tests/test_runtime_corpus.py -o addopts= -q
 `tauhaulity baseline` accepts the current findings, including history findings, so a repository with a known legacy leak can still produce a clean signal without hiding anything new.
 </details>
 
-<details><summary><strong>Runtime protection added in 0.2.0</strong> - four capabilities that act on live behaviour</summary>
+<details><summary>🛰️ <strong>Runtime protection added in 0.2.0</strong> - four capabilities that act on live behaviour</summary>
 
 Beyond the posture pillars, four capabilities now act on live behaviour.
 
@@ -376,7 +379,7 @@ Safety rails on the new surface:
 </details>
 
 <a id="the-scorecard"></a>
-<details><summary><strong>The scorecard</strong> - score out of 100, letter grade, aggregate risk and deduction ledger</summary>
+<details><summary>📊 <strong>The scorecard</strong> - score out of 100, letter grade, aggregate risk and deduction ledger</summary>
 
 A bare "risk 4.5" answers nothing. Every scan now produces a bounded score with an explicit ceiling, a letter grade, and a ledger that names each deduction, its evidence and how to earn the points back.
 
@@ -403,7 +406,7 @@ tauhaulity audit . --export md       # SEC 0 renders the same numbers as a table
 </details>
 
 <a id="does-it-survive-real-use"></a>
-<details><summary><strong>Does it survive real use</strong> - one hundred scripted command journeys, exit code and output checked</summary>
+<details><summary>🧪 <strong>Does it survive real use</strong> - one hundred scripted command journeys, exit code and output checked</summary>
 
 Detection tests prove the scanners work; this corpus proves the **product** works. One hundred scripted journeys run the shipped command line as a real subprocess inside a real project tree, including a directory whose name contains a space. Each journey asserts the exit code, the files that must appear, the output that must contain what matters, and the output that must never appear (no stack trace, no raw secret, no false success).
 
@@ -431,7 +434,7 @@ This corpus found three real product defects on its first run: a stale flag in t
 
 </details>
 
-<details><summary><strong>Framework mapping and hardening actions</strong> - MITRE ATT&CK and OWASP mapping plus the hardening list</summary>
+<details><summary>🗺️ <strong>Framework mapping and hardening actions</strong> - MITRE ATT&CK and OWASP mapping plus the hardening list</summary>
 
 Two sections close the dossier, both derived from the evidence rather than from a static checklist.
 
@@ -454,7 +457,7 @@ The module docstring is explicit that this is a translation layer: mapping an ob
 </details>
 
 <a id="containment-running-untrusted-code-under-enforcement"></a>
-<details><summary><strong>Containment: running untrusted code under enforcement</strong> - what the shield allows, what it refuses and how to reverse a file decision</summary>
+<details><summary>🧱 <strong>Containment: running untrusted code under enforcement</strong> - what the shield allows, what it refuses and how to reverse a file decision</summary>
 
 Detection tells you what happened. Containment decides what is allowed to happen. `tauhaulity shield` runs a command with a provenance-aware PEP-578 guard armed:
 
@@ -497,7 +500,7 @@ tauhaulity quarantine purge --id <item>            # explicit deletion only, nev
 
 </details>
 
-<details><summary><strong>Threat-informed design: what this version was built against</strong> - the primary sources behind the 0.3.0 work</summary>
+<details><summary>🧬 <strong>Threat-informed design: what this version was built against</strong> - the primary sources behind the 0.3.0 work</summary>
 
 The 0.3.0 work was driven by primary sources rather than by a feature list.
 
@@ -521,7 +524,7 @@ The coverage of this mapping is measured, not asserted: `scripts/threat_feed_che
 </details>
 
 <a id="dependency-advisories-from-osv"></a>
-<details><summary><strong>Dependency advisories from OSV</strong> - known CVEs in the versions you actually ship, with an offline cache</summary>
+<details><summary>📦 <strong>Dependency advisories from OSV</strong> - known CVEs in the versions you actually ship, with an offline cache</summary>
 
 A scanner that looks only at your own code misses the most common real-world entry point: a dependency with a known CVE. Tauhaulity answers that with the OSV database, which aggregates advisories from GitHub, PyPI and the OpenSSF.
 
@@ -544,7 +547,7 @@ The dependency *audit* for typosquats, unpinned ranges and direct URLs is local 
 </details>
 
 <a id="how-much-protection-does-this-actually-give"></a>
-<details><summary><strong>How much protection does this actually give?</strong> - Measured detection versus prevention, one row per scenario</summary>
+<details><summary>⚔️ <strong>How much protection does this actually give?</strong> - Measured detection versus prevention, one row per scenario</summary>
 
 Detection is not prevention, and a tool that blurs the two is worse than none. The repository ships a harness that attacks its own guarantees and prints what happened:
 
@@ -599,7 +602,7 @@ So it is a strong detector with a narrow containment layer. It works best on cre
 </details>
 
 <a id="threat-coverage-what-this-stops-and-what-it-does-not"></a>
-<details><summary><strong>Threat coverage: what this stops and what it does not</strong> - one row per threat class, including the classes it cannot cover</summary>
+<details><summary>📐 <strong>Threat coverage: what this stops and what it does not</strong> - one row per threat class, including the classes it cannot cover</summary>
 
 Some 2026 threats a developer tool can act on and some it cannot. A team that assumes coverage it lacks is worse off than one that knows where the boundary sits, so both groups are listed below.
 
@@ -625,7 +628,7 @@ Its scope is narrower than an EDR and its evidence is deeper than a linter's: it
 </details>
 
 <a id="the-12-pillars"></a>
-<details><summary><strong>The 12 pillars</strong> - What each pillar looks at, and what it does not</summary>
+<details><summary>🏛️ <strong>The 12 pillars</strong> - What each pillar looks at, and what it does not</summary>
 
 | # | Pillar | What the probe measures | Statuses |
 |---|---|---|---|
@@ -647,7 +650,7 @@ Its scope is narrower than an EDR and its evidence is deeper than a linter's: it
 </details>
 
 <a id="enforced-vs-reported"></a>
-<details><summary><strong>Enforced vs reported</strong> - Which claims are enforced by code, and which are advisory</summary>
+<details><summary>⚖️ <strong>Enforced vs reported</strong> - Which claims are enforced by code, and which are advisory</summary>
 
 | Mechanism | Real behaviour |
 |---|---|
@@ -687,7 +690,7 @@ Its scope is narrower than an EDR and its evidence is deeper than a linter's: it
 </details>
 
 <a id="dossiers-and-verification"></a>
-<details><summary><strong>Dossiers and verification</strong> - Signed report formats, key sources and strict tamper checks</summary>
+<details><summary>🔏 <strong>Dossiers and verification</strong> - Signed report formats, key sources and strict tamper checks</summary>
 
 ### Formats
 
@@ -716,7 +719,7 @@ Verification semantics are deliberately strict: a CRLF conversion, a BOM, a miss
 </details>
 
 <a id="policy-and-the-sign-off-form"></a>
-<details><summary><strong>Policy and the sign-off form</strong> - Declarative settings driven from dossier checkboxes</summary>
+<details><summary>📋 <strong>Policy and the sign-off form</strong> - Declarative settings driven from dossier checkboxes</summary>
 
 Every dossier ends with a machine-readable form. Edit it, run `tauhaulity apply <report.md>`, and the policy file becomes the engine's configuration.
 
@@ -737,7 +740,7 @@ The parser raises `FormError` with the line number instead of silently ignoring 
 </details>
 
 <a id="architecture"></a>
-<details><summary><strong>Architecture</strong> - Module layout, scan flow, core primitives, adding a pillar</summary>
+<details><summary>🏗️ <strong>Architecture</strong> - Module layout, scan flow, core primitives, adding a pillar</summary>
 
 ```text
 tauhaulity/
@@ -815,7 +818,7 @@ Drop `p13_your_name.py` into tauhaulity/pillars exposing `SPEC = SPEC_BY_KEY["yo
 </details>
 
 <a id="native-engine-tiers"></a>
-<details><summary><strong>Native engine tiers</strong> - rust, ctypes, python and how to build the native tier</summary>
+<details><summary>🦀 <strong>Native engine tiers</strong> - rust, ctypes, python and how to build the native tier</summary>
 
 ```mermaid
 flowchart LR
@@ -860,7 +863,7 @@ Build artifacts are not shipped: a clean checkout starts on the ctypes tier and 
 
 </details>
 
-<details><summary><strong>Supported operating systems</strong> - Windows and Linux families verified end to end</summary>
+<details><summary>💻 <strong>Supported operating systems</strong> - Windows and Linux families verified end to end</summary>
 
 Two operating system families, both verified end to end. The matrix below is what was executed, not what is theoretically supported.
 
@@ -876,7 +879,7 @@ macOS is not supported and is not claimed: the platform probe would classify it 
 </details>
 
 <a id="verified-test-matrix"></a>
-<details><summary><strong>Verified test matrix</strong> - Interpreter, platform and suite results</summary>
+<details><summary>✅ <strong>Verified test matrix</strong> - Interpreter, platform and suite results</summary>
 
 Measured on Windows 11 build 10.0.26100 and WSL2 with Ubuntu (Python 3.14.4) and Debian (Python 3.13.5). The whole tree collects 1570 tests (1387 in 0.5.0 plus 183 added in 0.6.0a1 across security hardening, BR telemetry, and LIB Circuit suites); every platform row below is a full default run that deselects the slow and corpus markers (248 cases), and both marker sets are run separately and pass.
 
@@ -907,7 +910,7 @@ python tests/run_all_platforms.py --include-wsl --json
 </details>
 
 <a id="benchmarks"></a>
-<details><summary><strong>Benchmarks</strong> - reproducible latency and throughput numbers (rust vs ctypes)</summary>
+<details><summary>⏱️ <strong>Benchmarks</strong> - reproducible latency and throughput numbers (rust vs ctypes)</summary>
 
 Measured with `tauhaulity bench`, which runs the real code paths and disables telemetry so measurement never mutates the target.
 
@@ -929,7 +932,7 @@ The native tier earns its place on the entropy path, about 170 times faster, whi
 </details>
 
 <a id="limitations"></a>
-<details><summary><strong>Limitations: Platform and packaging</strong> - OS, Python version, free-threaded and artifact boundaries</summary>
+<details><summary>🚧 <strong>Limitations: Platform and packaging</strong> - OS, Python version, free-threaded and artifact boundaries</summary>
 
 Every item below is a boundary of this version. Where the limit cannot be fixed in code, it is written down here.
 
@@ -944,7 +947,7 @@ Every item below is a boundary of this version. Where the limit cannot be fixed 
 </details>
 
 <a id="detection-boundaries"></a>
-<details><summary><strong>Detection boundaries</strong> - What the detectors cannot see, and why</summary>
+<details><summary>🔭 <strong>Detection boundaries</strong> - What the detectors cannot see, and why</summary>
 
 | Limit | Detail |
 |---|---|
@@ -968,7 +971,7 @@ Every item below is a boundary of this version. Where the limit cannot be fixed 
 </details>
 
 <a id="operational"></a>
-<details><summary><strong>Operational</strong> - Limits that come from the deployment rather than the code</summary>
+<details><summary>⚙️ <strong>Operational</strong> - Limits that come from the deployment rather than the code</summary>
 
 | Limit | Detail |
 |---|---|
@@ -984,7 +987,7 @@ Every item below is a boundary of this version. Where the limit cannot be fixed 
 
 
 <a id="development"></a>
-<details><summary><strong>Development</strong> - Repository layout, running the suites, rebuilding assets and releases</summary>
+<details><summary>🧰 <strong>Development</strong> - Repository layout, running the suites, rebuilding assets and releases</summary>
 
 ### Repository at a glance
 
@@ -1116,7 +1119,7 @@ python -m pytest tests/test_release_artifacts.py
 </details>
 
 <a id="troubleshooting"></a>
-<details><summary><strong>Troubleshooting</strong> - Symptom, cause and fix for the failures a user actually hits</summary>
+<details><summary>🩹 <strong>Troubleshooting</strong> - Symptom, cause and fix for the failures a user actually hits</summary>
 
 | Symptom | Cause | Fix |
 |---|---|---|
@@ -1135,10 +1138,11 @@ python -m pytest tests/test_release_artifacts.py
 
 </details>
 
-## Changelog
+<a id="changelog"></a>
+## 📜 Changelog
 
 <details>
-<summary><strong>0.6.0a1 (v0.6.0-alpha1)</strong></summary>
+<summary>🛡️ <strong>0.6.0a1 (v0.6.0-alpha1)</strong></summary>
 
 **Phase 1 security hardening sweep, zero-dependency network/filesystem guards, hardened MCP/deserialization boundaries, `tauhaulity.br` remediation, and LIB Circuit Phase 1 foundation**
 
@@ -1151,7 +1155,7 @@ python -m pytest tests/test_release_artifacts.py
 </details>
 
 <details>
-<summary><strong>0.5.0</strong></summary>
+<summary>🌉 <strong>0.5.0</strong></summary>
 
 **Fault-tolerant defense bridge, standalone IDE MCP integration, Win32 Restart Manager lock lookup, and hardened CI runners**
 
@@ -1164,7 +1168,7 @@ python -m pytest tests/test_release_artifacts.py
 </details>
 
 <details>
-<summary><strong>0.4.1</strong></summary>
+<summary>🧹 <strong>0.4.1</strong></summary>
 
 **Security linting across the whole source tree, and one badge per workflow**
 
@@ -1175,7 +1179,7 @@ python -m pytest tests/test_release_artifacts.py
 </details>
 
 <details>
-<summary><strong>0.4.0</strong></summary>
+<summary>🚨 <strong>0.4.0</strong></summary>
 
 **Ransomware shape detection that stays quiet on a build, and backup destruction that is noticed before encryption starts**
 
@@ -1188,7 +1192,7 @@ python -m pytest tests/test_release_artifacts.py
 </details>
 
 <details>
-<summary><strong>0.3.3</strong></summary>
+<summary>🧩 <strong>0.3.3</strong></summary>
 
 **Containment that reaches children, and a boundary you can act on**
 
@@ -1199,7 +1203,7 @@ python -m pytest tests/test_release_artifacts.py
 
 </details>
 <details>
-<summary><strong>0.3.2</strong></summary>
+<summary>🕳️ <strong>0.3.2</strong></summary>
 
 **The last containment gap, and data that admits its age**
 
@@ -1210,7 +1214,7 @@ python -m pytest tests/test_release_artifacts.py
 
 </details>
 <details>
-<summary><strong>0.3.1</strong></summary>
+<summary>🔒 <strong>0.3.1</strong></summary>
 
 **Two prevention gaps closed**
 
@@ -1221,7 +1225,7 @@ python -m pytest tests/test_release_artifacts.py
 </details>
 
 <details>
-<summary><strong>0.3.0</strong></summary>
+<summary>📡 <strong>0.3.0</strong></summary>
 
 **Prevention, driven by real 2026 incident data**
 
@@ -1236,7 +1240,7 @@ python -m pytest tests/test_release_artifacts.py
 </details>
 
 <details>
-<summary><strong>0.2.0b0</strong></summary>
+<summary>🥚 <strong>0.2.0b0</strong></summary>
 
 **Detection that acts on the project, not only on itself**
 
@@ -1279,7 +1283,7 @@ If you find this project useful, feel free to buy me a coffee or support the dev
 
 ---
 
-## License
+## 📜 License
 
 Declared in pyproject.toml as **MIT**. No third-party code is vendored: the Python package is standard library only, and the Rust crate has zero external crates. The full text belongs in a `LICENSE` file at the repository root, which this project's working rules leave to the maintainer to add.
 
