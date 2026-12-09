@@ -5,21 +5,32 @@ from __future__ import annotations
 import json
 import time
 import urllib.error
-import urllib.parse
-import urllib.request
 from typing import Final, Iterable
 
 from tauhaulity.bridge.contracts import BridgeHealth, BridgeStatus
 from tauhaulity.bridge.router import merge_finding_evidence
 from tauhaulity.core.contracts import Finding, ScanContext
+from tauhaulity.core.net_guard import build_safe_request, safe_urlopen
 from tauhaulity.tools.dep_audit import audit_dependencies
+
+MAX_RESPONSE_BYTES: Final[int] = 10 * 1024 * 1024
 
 
 class OsvCacheClient:
     """Bounded TTL + ETag conditional-HTTP cache for OSV vulnerability queries."""
 
-    def __init__(self, *, ttl_s: float = 900.0) -> None:
+    def __init__(
+        self,
+        *,
+        ttl_s: float = 900.0,
+        allow_http: bool = False,
+        allow_loopback: bool = False,
+        allowed_hosts: frozenset[str] | None = None,
+    ) -> None:
         self._ttl_s = max(1.0, float(ttl_s))
+        self._allow_http = bool(allow_http)
+        self._allow_loopback = bool(allow_loopback)
+        self._allowed_hosts = allowed_hosts
         self._entries: dict[str, tuple[float, str, dict[str, object]]] = {}
 
     def get_cached(self, key: str, *, now: float | None = None) -> dict[str, object] | None:
@@ -45,15 +56,29 @@ class OsvCacheClient:
         cached = self._entries.get(key)
         if cached and ts <= cached[0]:
             return dict(cached[2]), True
-        parsed = urllib.parse.urlparse(url)
-        if parsed.scheme not in {"http", "https"}:
-            raise ValueError(f"blocked unsupported URL scheme {parsed.scheme!r}")
-        req = urllib.request.Request(url, headers={"User-Agent": "tauhaulity-osv-bridge"})  # noqa: S310
+        headers = {"User-Agent": "tauhaulity-osv-bridge"}
         if cached and cached[1]:
-            req.add_header("If-None-Match", cached[1])
+            headers["If-None-Match"] = cached[1]
+        req = build_safe_request(
+            url,
+            headers=headers,
+            allow_http=self._allow_http,
+            allow_loopback=self._allow_loopback,
+            allowed_hosts=self._allowed_hosts,
+        )
         try:
-            with urllib.request.urlopen(req, timeout=timeout_s) as resp:  # noqa: S310  # nosec B310
-                raw = json.loads(resp.read().decode("utf-8"))
+            with safe_urlopen(
+                req,
+                timeout=timeout_s,
+                allow_http=self._allow_http,
+                allow_loopback=self._allow_loopback,
+                allowed_hosts=self._allowed_hosts,
+                max_redirects=0,
+            ) as resp:
+                payload_bytes = resp.read(MAX_RESPONSE_BYTES + 1)
+                if len(payload_bytes) > MAX_RESPONSE_BYTES:
+                    raise ValueError(f"OSV response exceeded {MAX_RESPONSE_BYTES} bytes")
+                raw = json.loads(payload_bytes.decode("utf-8"))
                 etag = str(resp.headers.get("ETag", ""))
                 self._entries[key] = (ts + self._ttl_s, etag, raw)
                 return dict(raw), False

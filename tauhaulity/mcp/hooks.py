@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import re
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Final
 
 from tauhaulity.bridge.e03_pypi_confusion import check_confusion_candidates
@@ -29,8 +29,193 @@ _PIPE_EXEC_RE: Final[re.Pattern[str]] = re.compile(
     r"\b(?:curl|wget)\b[^\r\n|]+\|\s*(?:sh|bash|zsh|pwsh|powershell)\b", re.IGNORECASE
 )
 _META_HOST_RE: Final[re.Pattern[str]] = re.compile(
-    r"(169\.254\.169\.254|100\.100\.100\.200|fd00:ec2::254|metadata\.google\.internal)"
+    r"(169\.254\.169\.254|169\.254\.170\.2|100\.100\.100\.200|"
+    r"fd00:ec2::254|::ffff:a9fe:a9fe|::ffff:169\.254\.169\.254|"
+    r"metadata\.google\.internal|metadata\.goog|"
+    r"\b0xa9fea9fe\b|\b2852039166\b)",
+    re.IGNORECASE,
 )
+_IMDS_NUMERIC_ALIASES: Final[frozenset[str]] = frozenset({"0xa9fea9fe", "2852039166"})
+_PY_INLINE_RE: Final[re.Pattern[str]] = re.compile(
+    r"(?:^|[\\/\s|&;])(?:python(?:\d+(?:\.\d+)*)?|py)(?:\.exe)?\b[^\r\n|&;]*\s-[A-Za-z]*c(?:\s|$|['\"])",
+    re.IGNORECASE,
+)
+_PWSH_ENC_RE: Final[re.Pattern[str]] = re.compile(
+    r"(?:\b(?:powershell|pwsh)(?:\.exe)?\b[^\r\n|&;]*\s[-/]"
+    r"(?:ec|e(?:n(?:c(?:o(?:d(?:e(?:d(?:c(?:o(?:m(?:m(?:a(?:n(?:d)?)?)?)?)?)?)?)?)?)?)?)?)?)(?:\s|$)"
+    r"|(?:^|\s)[-/](?:encodedcommand|enc)(?:\s|$))",
+    re.IGNORECASE,
+)
+_BASE64_DECODE_RE: Final[re.Pattern[str]] = re.compile(
+    r"(?:\bbase64\b[^\r\n|&;]*\s(?:-[A-Za-z]*[dD]|--decode)\b"
+    r"|\[(?:system\.)?convert\]::frombase64string\b"
+    r"|\bcertutil(?:\.exe)?\b[^\r\n|&;]*\s[-/]decode(?:hex)?\b"
+    r"|\bopenssl(?:\.exe)?\b[^\r\n|&;]*\b(?:base64|enc)\b[^\r\n|&;]*\s(?:-[A-Za-z]*d|--decode)\b)",
+    re.IGNORECASE,
+)
+_PWSH_EVAL_RE: Final[re.Pattern[str]] = re.compile(
+    r"(?:^|[\s|&;(])(?:iex|invoke-expression|irm|invoke-restmethod)(?:\s|$|[(\"'|&;])",
+    re.IGNORECASE,
+)
+_SHELL_INLINE_RE: Final[re.Pattern[str]] = re.compile(
+    r"(?:(?:^|[\\/\s|&;])(?:sh|bash|dash|zsh)(?:\.exe)?\b[^\r\n|&;]*\s-[A-Za-z]*c(?:\s|$|['\"])"
+    r"|(?:^|[\\/\s|&;])(?:node|perl|ruby)(?:\.exe)?\b[^\r\n|&;]*\s(?:-[A-Za-z]*e|--eval)(?:\s|$|['\"]))",
+    re.IGNORECASE,
+)
+_CMD_SUBST_RE: Final[re.Pattern[str]] = re.compile(r"(?:\$\([^)\r\n]+\)|`[^`\r\n]+`)")
+_DOWNLOADER_RE: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:curl|wget|iwr|invoke-webrequest)\b", re.IGNORECASE
+)
+_IFS_SPLIT_RE: Final[re.Pattern[str]] = re.compile(r"\$(?:\{IFS\}|IFS\b)")
+_SENSITIVE_SUFFIXES: Final[tuple[str, ...]] = (".pem", ".key", ".p12", ".pfx")
+_SENSITIVE_NAMES: Final[frozenset[str]] = frozenset({".netrc", ".npmrc", ".pypirc", ".pgpass"})
+_SENSITIVE_KEY_STEMS: Final[frozenset[str]] = frozenset({"id_rsa", "id_ed25519", "id_ecdsa", "id_dsa"})
+_SENSITIVE_KEY_PREFIXES: Final[tuple[str, ...]] = ("id_rsa_", "id_ed25519_", "id_ecdsa_", "id_dsa_")
+_SENSITIVE_DIRS: Final[tuple[str, ...]] = (".ssh", ".aws", ".gnupg")
+_SENSITIVE_DIR_FILES: Final[tuple[tuple[str, str], ...]] = (
+    (".kube", "config"),
+    (".docker", "config.json"),
+)
+_CREDENTIALS_RE: Final[re.Pattern[str]] = re.compile(r"(?:^|[._-])credentials(?:$|[._-])")
+_READ_PATH_KEYS: Final[frozenset[str]] = frozenset(
+    {"path", "filepath", "targetfile", "absolutepath", "file_path"}
+)
+_WRITE_TEXT_KEYS: Final[frozenset[str]] = frozenset(
+    {"content", "replacement", "new_string", "codecontent", "replacementcontent"}
+)
+_SHELL_READ_CMDS: Final[frozenset[str]] = frozenset(
+    {"cat", "type", "get-content", "head", "tail", "less", "more", "base64"}
+)
+_SHELL_SEGMENT_RE: Final[re.Pattern[str]] = re.compile(r"(?:&&|\|\||[;|\r\n])")
+_SHELL_TOKEN_RE: Final[re.Pattern[str]] = re.compile(r'"[^"]*"|\'[^\']*\'|\S+')
+_ENV_ASSIGN_RE: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+_WRAPPER_CMDS: Final[frozenset[str]] = frozenset({"sudo", "env", "command", "builtin"})
+
+
+def _is_imds_target(host_token: str) -> bool:
+    """Return True when host_token identifies a cloud IMDS or link-local metadata endpoint."""
+    lowered = host_token.strip().lower()
+    if lowered in _IMDS_NUMERIC_ALIASES:
+        return True
+    return is_metadata_or_link_local(lowered)
+
+
+def _detect_obfuscation(cmd: str) -> str | None:
+    """Return a short label when a shell command matches an obfuscation pattern."""
+    if _PY_INLINE_RE.search(cmd):
+        return "inline Python -c execution"
+    if _PWSH_ENC_RE.search(cmd):
+        return "PowerShell encoded command"
+    if _BASE64_DECODE_RE.search(cmd):
+        return "base64 decode pipeline"
+    if _PWSH_EVAL_RE.search(cmd):
+        return "PowerShell dynamic expression/rest-method execution"
+    if _SHELL_INLINE_RE.search(cmd):
+        return "inline shell/script interpreter execution"
+    if _CMD_SUBST_RE.search(cmd) and _DOWNLOADER_RE.search(cmd):
+        return "command substitution with downloader"
+    if _IFS_SPLIT_RE.search(cmd):
+        return "$IFS field-splitting evasion"
+    return None
+
+
+def _is_sensitive_read_path(raw_path: str) -> str | None:
+    """Return the matched sensitive basename/pattern if raw_path targets credentials or keys."""
+    norm = raw_path.replace("\\", "/").strip()
+    if not norm:
+        return None
+    posix = PurePosixPath(norm)
+    parts = [part.lower() for part in posix.parts if part not in ("", "/")]
+    if not parts:
+        return None
+    name = parts[-1]
+    for directory in _SENSITIVE_DIRS:
+        if directory in parts:
+            return f"{directory}/"
+    for dir_name, file_name in _SENSITIVE_DIR_FILES:
+        for idx in range(len(parts) - 1):
+            if parts[idx] == dir_name and parts[idx + 1] == file_name:
+                return f"{dir_name}/{file_name}"
+    if name == ".env" or name.startswith(".env."):
+        return name
+    if name in _SENSITIVE_NAMES:
+        return name
+    if any(name.endswith(ext) for ext in _SENSITIVE_SUFFIXES):
+        return name
+    stem = PurePosixPath(name).stem
+    if stem in _SENSITIVE_KEY_STEMS or name.startswith(_SENSITIVE_KEY_PREFIXES):
+        return name
+    if "credentials" in parts or _CREDENTIALS_RE.search(name):
+        return name
+    return None
+
+
+def _extract_write_blobs(tool_input: dict[str, Any]) -> list[str]:
+    """Collect all written/replacement text payloads across single and multi-edit args."""
+    blobs: list[str] = []
+    for key, value in tool_input.items():
+        if not isinstance(key, str):
+            continue
+        low = key.lower()
+        if low in _WRITE_TEXT_KEYS and isinstance(value, str) and value:
+            blobs.append(value)
+        elif low == "edits" and isinstance(value, list):
+            for item in value:
+                if not isinstance(item, dict):
+                    continue
+                for sub_key, sub_val in item.items():
+                    if (
+                        isinstance(sub_key, str)
+                        and sub_key.lower() in _WRITE_TEXT_KEYS
+                        and isinstance(sub_val, str)
+                        and sub_val
+                    ):
+                        blobs.append(sub_val)
+    return blobs
+
+
+def _detect_sensitive_shell_read(cmd: str) -> str | None:
+    """Return matched sensitive path when a shell read command targets credentials/keys."""
+    for segment in _SHELL_SEGMENT_RE.split(cmd):
+        tokens = [
+            match.group(0).strip("\"'")
+            for match in _SHELL_TOKEN_RE.finditer(segment)
+        ]
+        if not tokens:
+            continue
+        idx = 0
+        while idx < len(tokens):
+            tok = tokens[idx]
+            if not tok or _ENV_ASSIGN_RE.match(tok):
+                idx += 1
+                continue
+            cmd_name = tok.replace("\\", "/").rsplit("/", 1)[-1].lower()
+            if cmd_name.endswith(".exe"):
+                cmd_name = cmd_name[:-4]
+            if cmd_name in _WRAPPER_CMDS:
+                idx += 1
+                continue
+            break
+        if idx >= len(tokens):
+            continue
+        cmd_name = tokens[idx].replace("\\", "/").rsplit("/", 1)[-1].lower()
+        if cmd_name.endswith(".exe"):
+            cmd_name = cmd_name[:-4]
+        if cmd_name not in _SHELL_READ_CMDS:
+            continue
+        for arg in tokens[idx + 1 :]:
+            candidate = arg.lstrip("<").strip("\"'")
+            if not candidate:
+                continue
+            if candidate.startswith("-"):
+                if "=" in candidate:
+                    candidate = candidate.split("=", 1)[1].strip("\"'")
+                else:
+                    continue
+            matched = _is_sensitive_read_path(candidate)
+            if matched is not None:
+                return matched
+    return None
 
 
 def evaluate_pre_tool_use(event: dict[str, Any]) -> dict[str, Any]:
@@ -46,10 +231,7 @@ def evaluate_pre_tool_use(event: dict[str, Any]) -> dict[str, Any]:
         return {"decision": "allow"}
 
     if tool_name in {"edit_file", "write_file"}:
-        parts = [
-            str(tool_input.get("Content") or ""),
-            str(tool_input.get("Replacement") or ""),
-        ]
+        parts = _extract_write_blobs(tool_input)
         blob = "\n".join(parts).encode("utf-8", errors="ignore")
         detector = SecretPatternDetector()
         hits = detector.detect(blob)
@@ -61,25 +243,55 @@ def evaluate_pre_tool_use(event: dict[str, Any]) -> dict[str, Any]:
             }
         return {"decision": "allow"}
 
+    if tool_name in {"view_file", "read_file"}:
+        for key, raw_path in tool_input.items():
+            if not isinstance(key, str) or key.lower() not in _READ_PATH_KEYS:
+                continue
+            if isinstance(raw_path, str) and raw_path.strip():
+                matched = _is_sensitive_read_path(raw_path)
+                if matched is not None:
+                    return {
+                        "decision": "ask",
+                        "reason": (
+                            f"Tauhaulity sensitive-read guard flagged path ({matched}); confirm explicitly."
+                        ),
+                    }
+        return {"decision": "allow"}
+
     if tool_name == "run_command":
         cmd = str(tool_input.get("CommandLine") or tool_input.get("command") or "")
         if not cmd:
             return {"decision": "allow"}
+        meta = _META_HOST_RE.search(cmd)
+        if meta and _is_imds_target(meta.group(1)):
+            return {
+                "decision": "deny",
+                "reason": f"Tauhaulity SSRF guard blocked cloud metadata/IMDS access ({meta.group(1)}).",
+            }
         if _PIPE_EXEC_RE.search(cmd):
             return {
                 "decision": "ask",
                 "reason": "Tauhaulity guard detected remote pipe-to-shell pattern; confirm explicitly.",
             }
-        meta = _META_HOST_RE.search(cmd)
-        if meta and is_metadata_or_link_local(meta.group(1)):
-            return {
-                "decision": "deny",
-                "reason": f"Tauhaulity SSRF guard blocked cloud metadata/IMDS access ({meta.group(1)}).",
-            }
         if _DESTRUCTIVE_RM_RE.search(cmd):
             return {
                 "decision": "ask",
                 "reason": "Destructive recursive delete command detected; prefer 'tauhaulity rm' Undo Net or confirm.",
+            }
+        obfuscation = _detect_obfuscation(cmd)
+        if obfuscation is not None:
+            return {
+                "decision": "ask",
+                "reason": f"Tauhaulity obfuscation guard detected {obfuscation}; confirm explicitly.",
+            }
+        sensitive_shell_read = _detect_sensitive_shell_read(cmd)
+        if sensitive_shell_read is not None:
+            return {
+                "decision": "ask",
+                "reason": (
+                    f"Tauhaulity sensitive-read guard flagged shell read of ({sensitive_shell_read}); "
+                    "confirm explicitly."
+                ),
             }
         pip_match = _PIP_INSTALL_RE.search(cmd)
         if pip_match:
@@ -101,6 +313,35 @@ def evaluate_stop_hook(event: dict[str, Any]) -> dict[str, Any]:
     if not cwd.is_dir():
         return {"decision": "allow"}
     return {"decision": "allow"}
+
+
+def render_hooks_config(python_executable: str | None = None) -> dict[str, Any]:
+    """Render an Antigravity hooks.json configuration pinning the exact Python interpreter."""
+    py = str(Path(python_executable or sys.executable).resolve())
+    cmd_py = f'"{py}"' if " " in py else py
+    return {
+        "tauhaulity-guard": {
+            "PreToolUse": [
+                {
+                    "matcher": "edit_file|write_file|run_command|view_file|read_file",
+                    "hooks": [
+                        {
+                            "type": "command",
+                            "command": f"{cmd_py} -m tauhaulity.mcp.hooks pre-tool",
+                            "timeout": 10,
+                        }
+                    ],
+                }
+            ],
+            "Stop": [
+                {
+                    "type": "command",
+                    "command": f"{cmd_py} -m tauhaulity.mcp.hooks stop",
+                    "timeout": 10,
+                }
+            ],
+        }
+    }
 
 
 def main(argv: list[str] | None = None) -> int:

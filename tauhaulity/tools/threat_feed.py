@@ -29,12 +29,13 @@ import json
 import os
 import urllib.error
 import urllib.parse
-import urllib.request
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Final
+
+from tauhaulity.core.net_guard import build_safe_request, safe_urlopen
 
 FEED_DIRNAME: Final[str] = ".tauhaulity"
 FEED_SUBDIR: Final[str] = "feeds"
@@ -78,6 +79,9 @@ MALICIOUS_REASON_TAGS: Final[tuple[str, ...]] = (
 )
 
 _USER_AGENT: Final[str] = "tauhaulity-threat-feed"
+_ALLOWED_FEED_HOSTS: Final[frozenset[str]] = frozenset(
+    {"api.osv.dev", "api.github.com", "raw.githubusercontent.com"}
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -289,8 +293,22 @@ def _http_request(
     merged = {"User-Agent": _USER_AGENT}
     if headers:
         merged.update(headers)
-    request = urllib.request.Request(url, data=data, headers=merged)
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    request = build_safe_request(
+        url,
+        data=data,
+        headers=merged,
+        allow_http=False,
+        allow_loopback=False,
+        allowed_hosts=_ALLOWED_FEED_HOSTS,
+    )
+    with safe_urlopen(
+        request,
+        timeout=timeout,
+        allow_http=False,
+        allow_loopback=False,
+        allowed_hosts=_ALLOWED_FEED_HOSTS,
+        max_redirects=0,
+    ) as response:
         status = int(getattr(response, "status", 200) or 200)
         body = response.read()
     return status, json.loads(body.decode("utf-8"))

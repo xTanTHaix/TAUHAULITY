@@ -10,7 +10,7 @@
 
 </div>
 
-<p align="center"><img alt="Python" src="https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14%20%7C%203.15-3776AB?style=flat-square&logo=python&logoColor=white"> <img alt="Free-threaded" src="https://img.shields.io/badge/free--threaded-3.13t%20%7C%203.14t%20%7C%203.15t-2ea44f?style=flat-square"> <img alt="Rust" src="https://img.shields.io/badge/native--tier-rust%20cdylib-CE422B?style=flat-square&logo=rust&logoColor=white"> <img alt="Runtime dependencies" src="https://img.shields.io/badge/runtime%20deps-zero-2ea44f?style=flat-square"> <img alt="Operating systems" src="https://img.shields.io/badge/operating%20systems-2%20(Windows%20%2B%20Linux)-4c8eda?style=flat-square"> <img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server-0078D6?style=flat-square&logo=windows&logoColor=white"> <img alt="Linux" src="https://img.shields.io/badge/Linux-supported-FCC624?style=flat-square&logo=linux&logoColor=black"> <img alt="WSL2" src="https://img.shields.io/badge/WSL2-Ubuntu%20%7C%20Debian-4c8eda?style=flat-square&logo=linux&logoColor=white"> <img alt="Tests" src="https://img.shields.io/badge/tests-1387%20cases-2ea44f?style=flat-square"> <img alt="Usage corpus" src="https://img.shields.io/badge/usage%20corpus-100%2F100%20journeys-2ea44f?style=flat-square"> <img alt="Red-team corpus" src="https://img.shields.io/badge/red--team%20corpus-100%2F100%20detected-2ea44f?style=flat-square"> <img alt="Runtime corpus" src="https://img.shields.io/badge/runtime%20corpus-30%2F30-2ea44f?style=flat-square"> <img alt="License" src="https://img.shields.io/badge/license-MIT-blue?style=flat-square"></p>
+<p align="center"><img alt="Python" src="https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14%20%7C%203.15-3776AB?style=flat-square&logo=python&logoColor=white"> <img alt="Free-threaded" src="https://img.shields.io/badge/free--threaded-3.13t%20%7C%203.14t%20%7C%203.15t-2ea44f?style=flat-square"> <img alt="Rust" src="https://img.shields.io/badge/native--tier-rust%20cdylib-CE422B?style=flat-square&logo=rust&logoColor=white"> <img alt="Runtime dependencies" src="https://img.shields.io/badge/runtime%20deps-zero-2ea44f?style=flat-square"> <img alt="Operating systems" src="https://img.shields.io/badge/operating%20systems-2%20(Windows%20%2B%20Linux)-4c8eda?style=flat-square"> <img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server-0078D6?style=flat-square&logo=windows&logoColor=white"> <img alt="Linux" src="https://img.shields.io/badge/Linux-supported-FCC624?style=flat-square&logo=linux&logoColor=black"> <img alt="WSL2" src="https://img.shields.io/badge/WSL2-Ubuntu%20%7C%20Debian-4c8eda?style=flat-square&logo=linux&logoColor=white"> <img alt="Tests" src="https://img.shields.io/badge/tests-1570%20cases-2ea44f?style=flat-square"> <img alt="Usage corpus" src="https://img.shields.io/badge/usage%20corpus-100%2F100%20journeys-2ea44f?style=flat-square"> <img alt="Red-team corpus" src="https://img.shields.io/badge/red--team%20corpus-100%2F100%20detected-2ea44f?style=flat-square"> <img alt="Runtime corpus" src="https://img.shields.io/badge/runtime%20corpus-30%2F30-2ea44f?style=flat-square"> <img alt="License" src="https://img.shields.io/badge/license-MIT-blue?style=flat-square"></p>
 
 <p align="center"><a href="https://osv.dev"><img alt="OSV" src="https://img.shields.io/badge/dependency%20advisories-OSV-4285F4?style=flat-square&logo=google&logoColor=white"></a> <a href="https://github.com/ossf/malicious-packages"><img alt="OpenSSF malicious packages" src="https://img.shields.io/badge/threat%20feed-OpenSSF%20malicious--packages-2ea44f?style=flat-square&logo=openssf&logoColor=white"></a> <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog"><img alt="CISA KEV" src="https://img.shields.io/badge/threat%20intel-CISA%20KEV%202026.11.06-1f6feb?style=flat-square"></a> <a href="#how-much-protection-does-this-actually-give"><img alt="Measured detection and prevention" src="https://img.shields.io/badge/measured-26%20attack%20scenarios-ffd166?style=flat-square"></a> <img alt="Offline" src="https://img.shields.io/badge/network-optional%20by%20design-2ea44f?style=flat-square"> <img alt="Telemetry" src="https://img.shields.io/badge/telemetry-none-2ea44f?style=flat-square"> <img alt="MITRE ATT&CK" src="https://img.shields.io/badge/framework-MITRE%20ATT%26CK%20%2B%20OWASP%20Top%2010-8b949e?style=flat-square"></p>
 
@@ -63,7 +63,7 @@ python dist/tauhaulity.pyz setup .
 python dist/tauhaulity.pyz
 ```
 
-The zipapp is a single 466 KB file built from this package; it runs on any CPython 3.12+ without a virtual environment, a package manager or network access.
+The zipapp is a single 500 KB file built from this package; it runs on any CPython 3.12+ without a virtual environment, a package manager or network access.
 
 ### Route B: install the built wheel
 
@@ -71,14 +71,14 @@ The repository ships its release artifacts in `dist/`, built without a build bac
 
 ```console
 python scripts/build_release.py              # rebuilds wheel + zipapp + SHA256SUMS
-python -m pip install dist/tauhaulity-0.5.0-py3-none-any.whl
+python -m pip install dist/tauhaulity-0.6.0a1-py3-none-any.whl
 tauhaulity setup .
 tauhaulity
 ```
 
 ```console
 # an isolated install, if you prefer one:
-pipx install dist/tauhaulity-0.5.0-py3-none-any.whl
+pipx install dist/tauhaulity-0.6.0a1-py3-none-any.whl
 ```
 
 `dist/SHA256SUMS` covers both artifacts, and `tests/test_release_artifacts.py` re-verifies every PEP 427 RECORD digest, the console entry point and an end-to-end zipapp scan on each run.
@@ -331,6 +331,7 @@ python -m pytest tests/test_runtime_corpus.py -o addopts= -q
 | Watch backends (selection, detection, prompt stop, duration, freeze gating, protected PIDs, vanished file, idle CPU, canary) | 10 | 100% |
 
 <details><summary><strong>What each detector really is</strong> - mechanism and honest boundary per detector</summary>
+
 ### What each detector really is
 
 | Detector | Mechanism | Honest boundary |
@@ -735,7 +736,7 @@ tauhaulity/
 ├── README.md                       # this document
 ├── pyproject.toml                  # packaging, console script, pytest config
 ├── dist/
-│   └── tauhaulity.pyz              # single-file build (466 KB), generated
+│   └── tauhaulity.pyz              # single-file build (500 KB), generated
 ├── scripts/
 │   └── build_zipapp.py             # rebuilds dist/tauhaulity.pyz
 ├── tauhaulity/
@@ -745,7 +746,7 @@ tauhaulity/
 │   ├── engine.py                   # platform, policy, 12 pillars, verdict, dossier
 │   ├── doctor.py                   # capability self-check
 │   ├── bench.py                    # reproducible micro benchmarks
-│   ├── core/                       # contracts, policy, platform, verdict,
+│   ├── core/                       # contracts, policy, platform, verdict, net_guard, fs_guard,
 │   │                               # telemetry frame, seqlock, SPSC ring, entropy
 │   ├── primitives/                 # loader (rust -> ctypes -> python), win32, posix, port table
 │   ├── pillars/                    # p01_memory ... p12_repro, discovered by filename
@@ -756,6 +757,8 @@ tauhaulity/
 │   │                               # form parser, integrity stamp, verify
 │   ├── repro/                      # recorder, ddmin minimizer, repro synthesizer
 │   ├── bridge/                     # fault-tolerant circuit-breaking probes (e01..e06)
+│   ├── br/                         # zero-dependency telemetry, key lifecycle, anomaly analysis
+│   ├── circuit/                    # LIB Circuit CIRC wire header, policy gate, HKDF-SHA-512 combiner
 │   ├── mcp/                        # stdlib JSON-RPC 2.0 MCP server, UI panel, hooks
 │   └── runtime/                    # PEP-578 audit guard, PEP-669 monitoring
 ├── plugin.json                     # IDE plugin manifest, mcp_config.json, hooks.json
@@ -764,7 +767,7 @@ tauhaulity/
 │   ├── Cargo.lock                  # empty dependency graph
 │   ├── build_windows_gnu.ps1       # MinGW build and toolchain provisioning
 │   └── src/                        # lib.rs (C ABI), sha256, crc64, shannon, qpc, gf128, scrub, main
-└── tests/                          # 75 test modules + conftest + matrix runner
+└── tests/                          # 78 test modules + conftest + matrix runner
 ```
 
 ### Scan flow
@@ -866,7 +869,7 @@ macOS is not supported and is not claimed: the platform probe would classify it 
 <a id="verified-test-matrix"></a>
 <details><summary><strong>Verified test matrix</strong> - Interpreter, platform and suite results</summary>
 
-Measured on Windows 11 build 10.0.26100 and WSL2 with Ubuntu (Python 3.14.4) and Debian (Python 3.13.5). The whole tree collects 1387 tests; every platform row below is a full default run that deselects the slow and corpus markers (248 cases), and both marker sets are run separately and pass.
+Measured on Windows 11 build 10.0.26100 and WSL2 with Ubuntu (Python 3.14.4) and Debian (Python 3.13.5). The whole tree collects 1570 tests (1387 in 0.5.0 plus 183 added in 0.6.0a1 across security hardening, BR telemetry, and LIB Circuit suites); every platform row below is a full default run that deselects the slow and corpus markers (248 cases), and both marker sets are run separately and pass.
 
 Every row records the exact interpreter, because two builds of the same minor version can classify the same process memory map differently. The matrix runner now prints this identity itself.
 
@@ -976,11 +979,11 @@ Every item below is a boundary of this version. Where the limit cannot be fixed 
 
 | Area | Size |
 |---|---|
-| Python package | 42,030 lines across 97 modules |
-| Test suite | 23,223 lines across 83 files (75 test modules, plus conftest, the matrix runner and the corpora) |
-| Generator and hook scripts | 4,590 lines across 8 files (demo assets, security assessment, threat-feed check, false-positive probe, hook dispatcher) |
-| Generated assets | 4 generated files in `docs/` (the session SVG, the scorecard and architecture diagrams and the demo source transcript), rewritten by one command; the hero illustration and the cached threat-feed sample are checked in as-is |
-| Repository | `dist/` (0.5.0 wheel, zipapp, SHA256SUMS) and `docs/` are reproducible |
+| Python package | 45,347 lines across 105 modules |
+| Test suite | 25,409 lines across 86 files (78 test modules, plus conftest, the matrix runner and the corpora) |
+| Generator and hook scripts | 4,874 lines across 10 files (demo assets, security assessment, threat-feed check, false-positive probe, hook dispatcher, release builders) |
+| Generated assets | 4 generated files in `docs/` (the session SVG, the scorecard and architecture diagrams and the demo source transcript), rewritten by one command; the hero illustration, circuit specs and cached threat-feed sample are checked in as-is |
+| Repository | `dist/` (0.6.0a1 wheel, zipapp, SHA256SUMS) and `docs/` are reproducible |
 | Rust crate | 1,265 lines across 8 files, zero external crates |
 | Build and matrix scripts | 517 lines across 3 files (release builder, zipapp builder, matrix runner) |
 
@@ -1093,8 +1096,8 @@ python -m pytest tests/test_release_artifacts.py
 
 | Artifact | Size | Purpose |
 |---|---|---|
-| `dist/tauhaulity-0.5.0-py3-none-any.whl` | 504 KB | Installable distribution with the `tauhaulity` console script |
-| `dist/tauhaulity.pyz` | 466 KB | Single file, no install, runs on any CPython 3.12+ |
+| `dist/tauhaulity-0.6.0a1-py3-none-any.whl` | 538 KB | Installable distribution with the `tauhaulity` console script |
+| `dist/tauhaulity.pyz` | 500 KB | Single file, no install, runs on any CPython 3.12+ |
 | `dist/SHA256SUMS` | - | Checksums for both artifacts |
 
 ---
@@ -1122,6 +1125,19 @@ python -m pytest tests/test_release_artifacts.py
 </details>
 
 ## Changelog
+
+<details>
+<summary><strong>0.6.0a1 (v0.6.0-alpha1)</strong></summary>
+
+**Phase 1 security hardening sweep, zero-dependency network/filesystem guards, hardened MCP/deserialization boundaries, `tauhaulity.br` remediation, and LIB Circuit Phase 1 foundation**
+
+- **SSRF, redirect, and proxy hardening (`tauhaulity.core.net_guard`):** Centralizes stdlib HTTP access behind `safe_urlopen()` with a minimal `OpenerDirector` (`ProxyHandler({})`, omitting `File`/`FTP`/`Data` handlers), pre-connect IPv4/IPv6 validation rejecting RFC1918, loopback, link-local IMDS (`169.254.169.254`, `100.100.100.200`, `fd00:ec2::254`, `::ffff:...`), raw `%`/whitespace hostname smuggling rejection, strict redirect blocking/re-validation, and cross-origin `Authorization`/`Proxy-Authorization`/`Cookie` stripping across `osv_client`, `threat_feed`, `e03_pypi_confusion`, and `scripts/threat_feed_check.py`.
+- **Symlink & root-containment hardening (`tauhaulity.core.fs_guard`):** Enforces `safe_walk_files()` / `safe_walk_entries()` and `is_safe_contained()` across `daemon/canary.py`, `tools/git_sentinel.py`, `tools/posture.py`, and `scripts/build_release.py` (including file-by-file staging in `build_zipapp()` instead of symlink-dereferencing `shutil.copytree`).
+- **Deserializer, FFI & IDE MCP boundary hardening:** Upgrades `PickleGate.loads()` in `p06_supply.py` with `_RestrictedPrimitiveUnpickler` (blocking `find_class`, `persistent_load`, `EXT1/2/4`, `NEXT_BUFFER`/`READONLY_BUFFER`, and stream size caps); removes untrusted `Path.cwd()` native DLL/SO lookup and adds `MAX_FFI_BUFFER_BYTES` (64 MiB) + pinned buffer bounds in `primitives/loader.py`; hardens `mcp/hooks.py` & `hooks.json` against obfuscated inline/encoded execution, multi-edit secret writes, IMDS hex/decimal aliases, and sensitive file reads (`view_file`/`read_file` including `"Path"`); restricts `mcp/server.py` default allowed roots to `Path.cwd()` with bounded LSP `Content-Length` (4 MiB).
+- **Remediated `tauhaulity.br` telemetry & LIB Circuit Phase 1 (`tauhaulity.circuit`):** Adds typed `tauhaulity/br/` package (PBKDF2-SHA-512 KDF, `secrets` CSPRNG, `RLock`-protected `KeyManager` with rotated-key eviction, bounded `TrafficAnalyzer`, deterministic `PatternRecognizer`, `threading.Event` monitor lifecycle) and `tauhaulity/circuit/` (`CIRC` 1,641-byte binary header with AAD binding, fail-closed `CircuitPolicy` anti-downgrade gate, and RFC 5869 `HKDF-SHA-512` Dual-PRF combiner + `docs/SPEC_ENVELOPE_CIRCUIT.md` / `docs/THREAT_MODEL_CIRCUIT.md`).
+- **Verification & release assets:** Adds 183 new tests across `tests/test_security_hardening_fixes.py`, `tests/test_br_bridge.py`, and `tests/test_circuit_phase1.py`, refreshes the hero banner (`docs/TAUHAULITY_Shield_Banner.png`), and rebuilds `0.6.0a1` wheel and zipapp artifacts in `dist/`.
+
+</details>
 
 <details>
 <summary><strong>0.5.0</strong></summary>

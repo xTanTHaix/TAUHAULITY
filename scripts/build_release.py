@@ -13,7 +13,6 @@ import argparse
 import base64
 import hashlib
 import json
-import shutil
 import sys
 import tempfile
 import zipapp
@@ -21,6 +20,10 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from tauhaulity.core.fs_guard import safe_walk_files
 DIST = ROOT / "dist"
 PACKAGE_DIR = "tauhaulity"
 WHEEL_TAG = "py3-none-any"
@@ -74,8 +77,8 @@ def _iter_package_files() -> list[Path]:
 
     files = [
         path
-        for path in (ROOT / PACKAGE_DIR).rglob("*")
-        if path.is_file() and "__pycache__" not in path.parts and path.suffix != ".pyc"
+        for path in safe_walk_files(ROOT / PACKAGE_DIR)
+        if path.suffix != ".pyc"
     ]
     return sorted(files, key=lambda path: path.as_posix())
 
@@ -135,11 +138,11 @@ def build_zipapp(output_dir: Path) -> Path:
     target = output_dir / "tauhaulity.pyz"
     with tempfile.TemporaryDirectory(prefix="tauhaulity_release_") as staging:
         staging_root = Path(staging)
-        shutil.copytree(
-            ROOT / PACKAGE_DIR,
-            staging_root / PACKAGE_DIR,
-            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
-        )
+        for src_path in _iter_package_files():
+            rel_path = src_path.relative_to(ROOT)
+            dest_path = staging_root / rel_path
+            dest_path.parent.mkdir(parents=True, exist_ok=True)
+            dest_path.write_bytes(src_path.read_bytes())
         (staging_root / "__main__.py").write_text(ZIPAPP_MAIN, encoding="utf-8", newline=chr(10))
         zipapp.create_archive(staging_root, target=target, interpreter="/usr/bin/env python3", compressed=True)
     return target

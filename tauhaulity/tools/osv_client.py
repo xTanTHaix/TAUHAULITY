@@ -16,14 +16,16 @@ from __future__ import annotations
 import json
 import time
 import urllib.error
-import urllib.request
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Final, Sequence
+from typing import Any, Final, Sequence
+
+from tauhaulity.core.net_guard import build_safe_request, safe_urlopen
 
 OSV_QUERY_URL: Final[str] = "https://api.osv.dev/v1/querybatch"
 OSV_VULN_URL: Final[str] = "https://api.osv.dev/v1/vulns/"
 USER_AGENT: Final[str] = "tauhaulity-osv-client"
+_OSV_ALLOWED_HOSTS: Final[frozenset[str]] = frozenset({"api.osv.dev"})
 
 MAX_PACKAGES: Final[int] = 100
 MAX_BATCHES: Final[int] = 3
@@ -107,35 +109,58 @@ class OsvReport:
         return grouped
 
 
-def _post_json(url: str, payload: object) -> dict:
+def _post_json(url: str, payload: object) -> dict[str, Any]:
     """POST JSON and decode the response, raising OsvUnavailable on failure."""
 
     body = json.dumps(payload).encode("utf-8")
-    request = urllib.request.Request(
-        url,
-        data=body,
-        headers={"Content-Type": "application/json", "User-Agent": USER_AGENT},
-        method="POST",
-    )
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_S) as response:
+        request = build_safe_request(
+            url,
+            data=body,
+            headers={"Content-Type": "application/json", "User-Agent": USER_AGENT},
+            method="POST",
+            allow_http=False,
+            allow_loopback=False,
+            allowed_hosts=_OSV_ALLOWED_HOSTS,
+        )
+        with safe_urlopen(
+            request,
+            timeout=TIMEOUT_S,
+            allow_http=False,
+            allow_loopback=False,
+            allowed_hosts=_OSV_ALLOWED_HOSTS,
+            max_redirects=0,
+        ) as response:
             return json.loads(response.read().decode("utf-8"))
     except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
         raise OsvUnavailable(type(exc).__name__ + ": " + str(exc)) from exc
 
 
-def _get_json(url: str) -> dict:
+def _get_json(url: str) -> dict[str, Any]:
     """GET JSON and decode it, raising OsvUnavailable on failure."""
 
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_S) as response:
+        request = build_safe_request(
+            url,
+            headers={"User-Agent": USER_AGENT},
+            allow_http=False,
+            allow_loopback=False,
+            allowed_hosts=_OSV_ALLOWED_HOSTS,
+        )
+        with safe_urlopen(
+            request,
+            timeout=TIMEOUT_S,
+            allow_http=False,
+            allow_loopback=False,
+            allowed_hosts=_OSV_ALLOWED_HOSTS,
+            max_redirects=0,
+        ) as response:
             return json.loads(response.read().decode("utf-8"))
     except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
         raise OsvUnavailable(type(exc).__name__ + ": " + str(exc)) from exc
 
 
-def _fixed_version(vuln: dict, package: str) -> str:
+def _fixed_version(vuln: dict[str, Any], package: str) -> str:
     """Return the first fixing version recorded for a package, if any."""
 
     for affected in vuln.get("affected", []):

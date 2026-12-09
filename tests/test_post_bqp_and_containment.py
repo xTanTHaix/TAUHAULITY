@@ -126,7 +126,7 @@ def test_e03_damerau_homoglyph_and_osv_etag_cache() -> None:
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        client = OsvCacheClient(ttl_s=10.0)
+        client = OsvCacheClient(ttl_s=10.0, allow_http=True, allow_loopback=True)
         url = f"http://127.0.0.1:{port}/pkg"
         p1, hit1 = client.fetch_with_etag("pkg@1.0", url, now=100.0)
         assert hit1 is False

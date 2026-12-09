@@ -57,6 +57,7 @@ checkout still imports this pillar and the probe still produces a finding.
 from __future__ import annotations
 
 import importlib.util
+import io
 import marshal
 import os
 import pickle
@@ -66,7 +67,7 @@ import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Final, Iterable
+from typing import Any, Final, Iterable, NoReturn
 
 from tauhaulity.core.contracts import Finding, PillarSpec, ScanContext, SPEC_BY_KEY, make_finding
 
@@ -91,8 +92,25 @@ BLOCKED_PICKLE_OPCODES: Final[frozenset[str]] = frozenset(
         "EXT1",
         "EXT2",
         "EXT4",
+        "NEXT_BUFFER",
+        "READONLY_BUFFER",
     }
 )
+
+# Opcodes that bypass _RestrictedPrimitiveUnpickler.find_class (extension registry
+# cache lookups and out-of-band buffer callbacks) and are therefore always rejected
+# by PickleGate.loads(), even if a caller weakens self.blocked.
+_UNCONDITIONALLY_BLOCKED_LOAD_OPCODES: Final[frozenset[str]] = frozenset(
+    {
+        "EXT1",
+        "EXT2",
+        "EXT4",
+        "NEXT_BUFFER",
+        "READONLY_BUFFER",
+    }
+)
+
+DEFAULT_MAX_PICKLE_BYTES: Final[int] = 16 * 1024 * 1024
 
 _OPCODE_REASONS: Final[dict[str, str]] = {
     "GLOBAL": "imports an arbitrary callable by module and name",
@@ -109,6 +127,8 @@ _OPCODE_REASONS: Final[dict[str, str]] = {
     "EXT1": "resolves an extension registry object imported by the interpreter",
     "EXT2": "resolves an extension registry object imported by the interpreter",
     "EXT4": "resolves an extension registry object imported by the interpreter",
+    "NEXT_BUFFER": "pulls an out-of-band buffer object from the loader callback",
+    "READONLY_BUFFER": "mutates an out-of-band buffer object to read-only during unpickling",
 }
 
 PYC_HEADER_SIZE: Final[int] = 16
@@ -168,6 +188,24 @@ class PickleVerdict:
         """Distinct blocked opcode mnemonics found in the stream."""
 
         return tuple(dict.fromkeys(finding.opcode for finding in self.findings))
+
+
+class _RestrictedPrimitiveUnpickler(pickle.Unpickler):
+    """Unpickler that forbids all global symbol and persistent-id resolution."""
+
+    def find_class(self, module: str, name: str) -> NoReturn:
+        """Unconditionally reject any module/attribute resolution during unpickling."""
+
+        raise UnsafePickleError(
+            PickleVerdict(False, (), (), f"blocked global resolution: {module}.{name}", 0)
+        )
+
+    def persistent_load(self, pid: Any) -> NoReturn:
+        """Unconditionally reject any persistent-id resolution during unpickling."""
+
+        raise UnsafePickleError(
+            PickleVerdict(False, (), (), f"blocked persistent_load: {pid!r}", 0)
+        )
 
 
 class PickleGate:
@@ -237,17 +275,48 @@ class PickleGate:
             )
         return PickleVerdict(True, (), tuple(seen), "no unsafe opcode observed", len(material))
 
-    def loads(self, data: bytes | bytearray | memoryview) -> Any:
-        """Deserialize a stream only after it passes the opcode gate.
+    def loads(
+        self,
+        data: bytes | bytearray | memoryview,
+        *,
+        max_bytes: int = DEFAULT_MAX_PICKLE_BYTES,
+    ) -> Any:
+        """Deserialize a stream only after it passes size and opcode gates.
+
+        Parameters:
+            data: Bytes-like pickle stream.
+            max_bytes: Maximum accepted stream length in bytes.
 
         Raises:
-            UnsafePickleError: When the stream contains a blocked opcode.
+            UnsafePickleError: When the stream exceeds max_bytes, is malformed,
+                or contains a blocked or unconditionally forbidden opcode.
         """
 
-        verdict = self.scan(data)
+        try:
+            material = bytes(data)
+        except (TypeError, ValueError) as exc:
+            raise UnsafePickleError(
+                PickleVerdict(False, (), (), f"stream is not bytes-like: {exc}", 0)
+            ) from exc
+        if max_bytes <= 0 or len(material) > max_bytes:
+            raise UnsafePickleError(
+                PickleVerdict(
+                    False,
+                    (),
+                    (),
+                    f"pickle stream exceeds max_bytes limit ({len(material)} > {max_bytes})",
+                    len(material),
+                )
+            )
+        verdict = self.scan(material)
         if not verdict.allowed:
             raise UnsafePickleError(verdict)
-        return pickle.loads(bytes(data))
+        if any(op in _UNCONDITIONALLY_BLOCKED_LOAD_OPCODES for op in verdict.opcodes_seen):
+            forced_verdict = PickleGate(blocked=_UNCONDITIONALLY_BLOCKED_LOAD_OPCODES).scan(
+                material
+            )
+            raise UnsafePickleError(forced_verdict)
+        return _RestrictedPrimitiveUnpickler(io.BytesIO(material)).load()
 
     def is_allowed(self, data: bytes | bytearray | memoryview) -> bool:
         """True when the stream passes the opcode gate."""
@@ -535,7 +604,7 @@ class AuditGuardian:
 class _ProbePayload:
     """Payload used only to build malicious pickle bytes, never to execute them."""
 
-    def __reduce__(self):
+    def __reduce__(self) -> tuple[Any, tuple[str]]:
         return (os.system, ("echo tauhaulity-probe",))
 
 

@@ -27,16 +27,20 @@ import json
 import re
 import sys
 import urllib.error
-import urllib.request
+import urllib.parse
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from tauhaulity.core.net_guard import build_safe_request, safe_urlopen
+
 API = "https://api.github.com/repos/ossf/malicious-packages/contents/osv/malicious/pypi"
 HEADERS = {"User-Agent": "tauhaulity-threat-feed-check", "Accept": "application/vnd.github+json"}
+_ALLOWED_HOSTS: frozenset[str] = frozenset({"api.github.com", "raw.githubusercontent.com"})
 
 #: Feed reason tags mapped to the rule this project implements for that class.
 REASON_RULES: dict[str, str] = {
@@ -70,11 +74,24 @@ class FeedRecord:
     campaign: str = ""
 
 
-def _get(url: str, timeout: float = 60.0):
+def _get(url: str, timeout: float = 60.0) -> Any:
     """Fetch JSON with the headers GitHub requires."""
 
-    request = urllib.request.Request(url, headers=HEADERS)
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    request = build_safe_request(
+        url,
+        headers=HEADERS,
+        allow_http=False,
+        allow_loopback=False,
+        allowed_hosts=_ALLOWED_HOSTS,
+    )
+    with safe_urlopen(
+        request,
+        timeout=timeout,
+        allow_http=False,
+        allow_loopback=False,
+        allowed_hosts=_ALLOWED_HOSTS,
+        max_redirects=0,
+    ) as response:
         return json.loads(response.read().decode("utf-8"))
 
 
@@ -113,7 +130,7 @@ def collect(limit: int = 40) -> tuple[list[FeedRecord], str]:
     for entry in entries[:limit]:
         package = entry.get("name", "")
         try:
-            files = _get(API + "/" + package)
+            files = _get(API + "/" + urllib.parse.quote(package, safe=""))
             record = _get(files[0]["download_url"])
         except (KeyError, IndexError, urllib.error.URLError, TimeoutError, ValueError) as exc:
             records.append(FeedRecord(package, "", "", "unreadable: " + type(exc).__name__))

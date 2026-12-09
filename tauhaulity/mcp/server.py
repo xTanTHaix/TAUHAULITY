@@ -10,6 +10,7 @@ import json
 import os
 import sys
 import traceback
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Final
@@ -41,13 +42,56 @@ class ToolSpec:
     meta: dict[str, Any] | None = None
 
 
-def _resolve_target(args: dict[str, Any]) -> Path:
+ALLOWED_ROOTS_ENV: Final[str] = "TAUHAULITY_MCP_ALLOWED_ROOTS"
+MAX_LSP_CONTENT_LENGTH: Final[int] = 4 * 1024 * 1024
+
+
+def _allowed_roots(root_dir: Path | None = None) -> tuple[Path, ...]:
+    """Return resolved allowed root paths from env, explicit root_dir, or safe CWD default."""
+    raw = os.environ.get(ALLOWED_ROOTS_ENV, "").strip()
+    if raw:
+        roots = [
+            Path(entry).expanduser().resolve()
+            for entry in raw.split(os.pathsep)
+            if entry.strip()
+        ]
+        if roots:
+            return tuple(dict.fromkeys(roots))
+    if root_dir is not None:
+        return (Path(root_dir).expanduser().resolve(),)
+    return (Path.cwd().resolve(),)
+
+
+def _ensure_allowed_path(
+    path: Path,
+    *,
+    root_dir: Path | None = None,
+    allowed_roots: Sequence[Path] | None = None,
+) -> Path:
+    """Resolve path and verify it falls inside one of the allowed roots."""
+    resolved = path.expanduser().resolve()
+    roots = (
+        tuple(Path(r).expanduser().resolve() for r in allowed_roots)
+        if allowed_roots is not None
+        else _allowed_roots(root_dir)
+    )
+    for root in roots:
+        if resolved == root or resolved.is_relative_to(root):
+            return resolved
+    joined = ", ".join(str(r) for r in roots)
+    raise PermissionError(f"MCP path access denied: {resolved} is outside allowed roots ({joined})")
+
+
+def _resolve_target(args: dict[str, Any], *, root_dir: Path | None = None) -> Path:
     raw = str(args.get("target") or ".").strip()
-    return Path(raw).expanduser().resolve()
+    candidate = Path(raw)
+    if not candidate.is_absolute() and root_dir is not None:
+        candidate = root_dir / candidate
+    return _ensure_allowed_path(candidate, root_dir=root_dir)
 
 
-def _tool_audit(args: dict[str, Any]) -> dict[str, Any]:
-    target = _resolve_target(args)
+def _tool_audit(args: dict[str, Any], *, root_dir: Path | None = None) -> dict[str, Any]:
+    target = _resolve_target(args, root_dir=root_dir)
     deep = bool(args.get("deep", False))
     write_reports = bool(args.get("write_reports", False))
     opts = ScanOptions(deep=deep, generate_repro=False, record_telemetry=True)
@@ -73,14 +117,14 @@ def _tool_audit(args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _tool_posture(args: dict[str, Any]) -> dict[str, Any]:
-    target = _resolve_target(args)
+def _tool_posture(args: dict[str, Any], *, root_dir: Path | None = None) -> dict[str, Any]:
+    target = _resolve_target(args, root_dir=root_dir)
     rep = collect_posture(target)
     return {"target": str(target), **posture_as_dict(rep)}
 
 
-def _tool_deps_and_vulns(args: dict[str, Any]) -> dict[str, Any]:
-    target = _resolve_target(args)
+def _tool_deps_and_vulns(args: dict[str, Any], *, root_dir: Path | None = None) -> dict[str, Any]:
+    target = _resolve_target(args, root_dir=root_dir)
     online = bool(args.get("online", False))
     dep_rep = audit_dependencies(target)
     pkgs, notes = declared_dependencies(target)
@@ -138,8 +182,14 @@ def _tool_bridge_health(_args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _tool_verify_dossier(args: dict[str, Any]) -> dict[str, Any]:
-    report_path = Path(str(args.get("report", ""))).expanduser().resolve()
+def _tool_verify_dossier(args: dict[str, Any], *, root_dir: Path | None = None) -> dict[str, Any]:
+    raw = str(args.get("report") or "").strip()
+    if not raw:
+        raise ValueError("missing required 'report' path")
+    candidate = Path(raw)
+    if not candidate.is_absolute() and root_dir is not None:
+        candidate = root_dir / candidate
+    report_path = _ensure_allowed_path(candidate, root_dir=root_dir)
     res = verify_dossier_file(report_path)
     return {
         "valid": bool(res.valid),
@@ -162,11 +212,11 @@ def _tool_containment_info(_args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _tool_panel(args: dict[str, Any]) -> dict[str, Any]:
-    return _tool_audit(args)
+def _tool_panel(args: dict[str, Any], *, root_dir: Path | None = None) -> dict[str, Any]:
+    return _tool_audit(args, root_dir=root_dir)
 
 
-def build_tools() -> list[ToolSpec]:
+def build_tools(*, root_dir: Path | None = None) -> list[ToolSpec]:
     """Return all registered MCP tools exposed by Tauhaulity."""
     panel_meta = {
         "ui": {"resourceUri": PANEL_URI},
@@ -188,7 +238,7 @@ def build_tools() -> list[ToolSpec]:
                     "write_reports": {"type": "boolean", "default": False},
                 },
             },
-            handler=_tool_audit,
+            handler=lambda args, _r=root_dir: _tool_audit(args, root_dir=_r),
         ),
         ToolSpec(
             name="tauhaulity_posture",
@@ -197,7 +247,7 @@ def build_tools() -> list[ToolSpec]:
                 "type": "object",
                 "properties": {"target": {"type": "string", "default": "."}},
             },
-            handler=_tool_posture,
+            handler=lambda args, _r=root_dir: _tool_posture(args, root_dir=_r),
         ),
         ToolSpec(
             name="tauhaulity_deps_vulns",
@@ -209,7 +259,7 @@ def build_tools() -> list[ToolSpec]:
                     "online": {"type": "boolean", "default": False},
                 },
             },
-            handler=_tool_deps_and_vulns,
+            handler=lambda args, _r=root_dir: _tool_deps_and_vulns(args, root_dir=_r),
         ),
         ToolSpec(
             name="tauhaulity_bridge_health",
@@ -225,7 +275,7 @@ def build_tools() -> list[ToolSpec]:
                 "required": ["report"],
                 "properties": {"report": {"type": "string"}},
             },
-            handler=_tool_verify_dossier,
+            handler=lambda args, _r=root_dir: _tool_verify_dossier(args, root_dir=_r),
         ),
         ToolSpec(
             name="tauhaulity_engine_info",
@@ -240,7 +290,7 @@ def build_tools() -> list[ToolSpec]:
                 "type": "object",
                 "properties": {"target": {"type": "string", "default": "."}},
             },
-            handler=_tool_panel,
+            handler=lambda args, _r=root_dir: _tool_panel(args, root_dir=_r),
             meta=panel_meta,
         ),
     ]
@@ -250,14 +300,20 @@ class TauhaulityMcpServer:
     """Zero-dependency JSON-RPC 2.0 dispatcher over stdio or custom streams."""
 
     def __init__(self, *, root_dir: Path | None = None) -> None:
-        self._root = root_dir or Path(__file__).resolve().parent
-        self._tools = {t.name: t for t in build_tools()}
+        self._explicit_root_dir: Path | None = (
+            Path(root_dir).expanduser().resolve() if root_dir is not None else None
+        )
+        self._root = self._explicit_root_dir or Path(__file__).resolve().parent
+        self._tools = {t.name: t for t in build_tools(root_dir=self._explicit_root_dir)}
         self._framing: str = "ndjson"
 
     def _panel_html(self) -> str:
-        panel_path = self._root / "panel.html"
-        if panel_path.is_file():
-            return panel_path.read_text(encoding="utf-8")
+        for panel_path in (
+            self._root / "panel.html",
+            Path(__file__).resolve().parent / "panel.html",
+        ):
+            if panel_path.is_file():
+                return panel_path.read_text(encoding="utf-8")
         return "<!doctype html><html><body><pre>Tauhaulity Shield Panel</pre></body></html>"
 
     def handle_request(self, msg: dict[str, Any]) -> dict[str, Any] | None:
@@ -361,12 +417,32 @@ class TauhaulityMcpServer:
                 try:
                     length = int(stripped.split(b":", 1)[1].strip())
                 except ValueError:
-                    continue
+                    self._write_frame(
+                        stdout_bin,
+                        self._error(None, -32600, "invalid Content-Length header"),
+                    )
+                    return 0
                 while True:
                     hdr = stdin_bin.readline()
                     if not hdr or hdr in (b"\r\n", b"\n"):
                         break
+                if length <= 0 or length > MAX_LSP_CONTENT_LENGTH:
+                    self._write_frame(
+                        stdout_bin,
+                        self._error(
+                            None,
+                            -32600,
+                            f"Content-Length out of bounds (allowed 1..{MAX_LSP_CONTENT_LENGTH})",
+                        ),
+                    )
+                    return 0
                 body = stdin_bin.read(length)
+                if len(body) < length:
+                    self._write_frame(
+                        stdout_bin,
+                        self._error(None, -32700, "truncated LSP frame body"),
+                    )
+                    return 0
             else:
                 self._framing = "ndjson"
                 body = stripped

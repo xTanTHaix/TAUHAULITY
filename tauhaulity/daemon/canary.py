@@ -34,16 +34,18 @@ import io
 import json
 import os
 import stat
+import tempfile
 import threading
-import time
 import zipfile
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable, Iterator, Sequence
 
 from tauhaulity.core.entropy import shannon_entropy
+from tauhaulity.core.fs_guard import is_safe_contained, safe_resolve_dir, safe_walk_entries
 
 _MAX_CANDIDATES = 24
 
@@ -251,39 +253,30 @@ class CanaryWatcher:
         if self._explicit:
             return list(self._explicit)
         found: list[Path] = []
-        if not self._root.is_dir():
+        root_resolved = safe_resolve_dir(self._root)
+        if root_resolved is None:
             return found
-        for current, dirnames, filenames in os.walk(self._root):
-            base = Path(current)
-            try:
-                depth = len(base.relative_to(self._root).parts)
-            except ValueError:
-                depth = 0
-            dirnames[:] = sorted(
-                name for name in dirnames if name.lower() not in _SKIP_DIRS
-            )
-            if depth >= _MAX_DISCOVERY_DEPTH:
-                dirnames[:] = []
-            for filename in sorted(filenames):
+        def _is_decoy_name(filename: str) -> bool:
+            lowered = filename.lower()
+            return (
+                lowered.startswith("canary")
+                or lowered.endswith(".canary")
+                or lowered.startswith("decoy")
+            ) and not lowered.endswith(_CODE_SUFFIXES)
+
+        for _base, _depth, safe_files in safe_walk_entries(
+            root_resolved,
+            skip_dirs=_SKIP_DIRS,
+            max_depth=_MAX_DISCOVERY_DEPTH,
+            file_filter=_is_decoy_name,
+        ):
+            for resolved_file in safe_files:
                 if len(found) >= _MAX_CANDIDATES:
                     break
-                lowered = filename.lower()
                 # Only names that are themselves decoy shaped count. A bare
                 # substring match would treat "test_daemon_canary.py" as a trap
                 # and report tamper coverage that does not exist.
-                if not (
-                    lowered.startswith("canary")
-                    or lowered.endswith(".canary")
-                    or lowered.startswith("decoy")
-                ):
-                    continue
-                # A canary is a decoy data file. Source modules that merely carry
-                # the name, such as this package's own canary.py, are code and
-                # reporting them as traps would invent coverage that does not
-                # exist.
-                if lowered.endswith(_CODE_SUFFIXES):
-                    continue
-                found.append(base / filename)
+                found.append(self._root / resolved_file.relative_to(root_resolved))
             if len(found) >= _MAX_CANDIDATES:
                 break
         # Farm decoys carry ordinary looking names, so discovery cannot find them;
@@ -292,6 +285,8 @@ class CanaryWatcher:
         try:
             for record in load_canary_farm(self._root):
                 path = self._root / record.rel_path
+                if is_safe_contained(path, root_resolved, strict=False) is None:
+                    continue
                 if path not in found:
                     found.append(path)
         except (OSError, RuntimeError, ValueError):
@@ -411,24 +406,39 @@ class CanaryWatcher:
             seen = set(self._farm_seen)
         if not baseline:
             return []
+        root_resolved = safe_resolve_dir(self._root)
+        if root_resolved is None:
+            return []
         events: list[CanaryEvent] = []
         for rel_path in sorted(baseline):
             record = baseline[rel_path]
-            state = _farm_state(self._resolve(rel_path))
+            candidate = self._resolve(rel_path)
+            safe_path = is_safe_contained(candidate, root_resolved, strict=True)
             kind = ""
             detail = ""
-            if not state.exists:
-                kind = "canary_deleted"
-                detail = "canary farm decoy deleted"
-            elif not state.is_regular:
-                kind = "canary_replaced"
-                detail = "canary farm decoy replaced by a different filesystem object"
-            elif record.inode and state.inode and state.inode != record.inode:
-                kind = "canary_replaced"
-                detail = "canary farm decoy inode changed (atomic replace)"
-            elif state.size != record.size or state.sha256 != record.sha256:
-                kind = "canary_modified"
-                detail = "canary farm decoy content changed"
+            if safe_path is None:
+                try:
+                    os.lstat(candidate)
+                except OSError:
+                    kind = "canary_deleted"
+                    detail = "canary farm decoy deleted"
+                else:
+                    kind = "canary_replaced"
+                    detail = "canary farm decoy replaced by a different filesystem object"
+            else:
+                state = _farm_state(safe_path)
+                if not state.exists:
+                    kind = "canary_deleted"
+                    detail = "canary farm decoy deleted"
+                elif not state.is_regular:
+                    kind = "canary_replaced"
+                    detail = "canary farm decoy replaced by a different filesystem object"
+                elif record.inode and state.inode and state.inode != record.inode:
+                    kind = "canary_replaced"
+                    detail = "canary farm decoy inode changed (atomic replace)"
+                elif state.size != record.size or state.sha256 != record.sha256:
+                    kind = "canary_modified"
+                    detail = "canary farm decoy content changed"
             if not kind:
                 continue
             key = (rel_path, kind)
@@ -941,31 +951,24 @@ def _farm_directories(root: Path, is_ignored: "Callable[[str], bool]") -> list[P
     farm in directories a traversal will reach early and out of empty scaffolding.
     """
 
+    root_resolved = safe_resolve_dir(root)
+    if root_resolved is None:
+        return []
+
+    def _allow_dir(dir_resolved: Path, _name: str) -> bool:
+        child_rel = _relative_posix(root_resolved, dir_resolved)
+        return not is_ignored(child_rel)
+
     directories: list[Path] = []
-    for current, dirnames, filenames in os.walk(root):
-        base = Path(current)
-        rel_dir = _relative_posix(root, base)
-        rel_dir = "" if rel_dir == "." else rel_dir
-        depth = 0 if not rel_dir else len(rel_dir.split("/"))
-        kept: list[str] = []
-        for name in sorted(dirnames):
-            child_rel = (rel_dir + "/" + name) if rel_dir else name
-            if name.lower() in _FARM_SKIP_DIRS:
-                continue
-            if is_ignored(child_rel):
-                continue
-            kept.append(name)
-        dirnames[:] = kept if depth < _FARM_MAX_DEPTH else []
-        has_file = False
-        for name in sorted(filenames):
-            try:
-                if (base / name).is_file():
-                    has_file = True
-                    break
-            except OSError:
-                continue
-        if has_file:
-            directories.append(base)
+    for base, _depth, safe_files in safe_walk_entries(
+        root_resolved,
+        skip_dirs=_FARM_SKIP_DIRS,
+        max_depth=_FARM_MAX_DEPTH,
+        dir_predicate=_allow_dir,
+    ):
+        if safe_files:
+            rel = base.relative_to(root_resolved)
+            directories.append(root if rel == Path(".") else root / rel)
     return directories
 
 
@@ -993,26 +996,36 @@ def _candidate_sequence(rel_dir: str, kinds: Sequence[str]) -> Iterator[tuple[st
 
 
 def _write_farm_file(path: Path, payload: bytes) -> None:
-    """Write a decoy atomically so a crashed deploy never leaves a half file."""
+    """Write a decoy atomically via a unique temporary file so symlinks cannot be followed."""
 
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
         raise CanaryFarmError("cannot create " + str(path.parent) + ": " + str(exc)) from exc
-    tmp = path.with_name(path.name + ".canary-tmp")
+    if path.is_symlink() or path.is_junction():
+        raise CanaryFarmError("refusing to overwrite symlink or junction: " + str(path))
+    tmp_path: Path | None = None
     try:
-        with tmp.open("wb") as handle:
+        with tempfile.NamedTemporaryFile(
+            mode="wb",
+            dir=path.parent,
+            prefix=path.name + ".",
+            suffix=".canary-tmp",
+            delete=False,
+        ) as handle:
+            tmp_path = Path(handle.name)
             handle.write(payload)
         try:
-            os.chmod(tmp, 0o644)
+            os.chmod(tmp_path, 0o644)
         except OSError:
             pass
-        os.replace(tmp, path)
+        os.replace(tmp_path, path)
     except OSError as exc:
-        try:
-            tmp.unlink()
-        except OSError:
-            pass
+        if tmp_path is not None:
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
         raise CanaryFarmError("cannot write decoy " + str(path) + ": " + str(exc)) from exc
     try:
         os.chmod(path, 0o644)
@@ -1120,7 +1133,7 @@ def deploy_canary_farm(
             marker = _farm_marker(rel_path)
             prior = previous_by_rel.get(rel_path)
             state = _farm_state(path)
-            if state.exists and _farm_owned(path, marker):
+            if state.exists and state.is_regular and _farm_owned(path, marker):
                 # Our decoy is already here: keep the bytes and the original
                 # timestamp so a second deploy is byte for byte inert.
                 created = prior.created_at if prior is not None else created_at
@@ -1169,16 +1182,28 @@ def deploy_canary_farm(
         raise CanaryFarmError(
             "cannot create farm state directory " + str(manifest_path.parent) + ": " + str(exc)
         ) from exc
-    tmp = manifest_path.with_name(manifest_path.name + ".tmp")
+    if manifest_path.is_symlink() or manifest_path.is_junction():
+        raise CanaryFarmError("refusing to overwrite symlink or junction: " + str(manifest_path))
+    tmp_manifest: Path | None = None
     try:
-        with tmp.open("w", encoding="utf-8", newline=chr(10)) as handle:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            newline=chr(10),
+            dir=manifest_path.parent,
+            prefix=manifest_path.name + ".",
+            suffix=".tmp",
+            delete=False,
+        ) as handle:
+            tmp_manifest = Path(handle.name)
             handle.write(json.dumps(manifest, indent=2, sort_keys=True) + chr(10))
-        os.replace(tmp, manifest_path)
+        os.replace(tmp_manifest, manifest_path)
     except OSError as exc:
-        try:
-            tmp.unlink()
-        except OSError:
-            pass
+        if tmp_manifest is not None:
+            try:
+                tmp_manifest.unlink()
+            except OSError:
+                pass
         raise CanaryFarmError("cannot write farm manifest " + str(manifest_path) + ": " + str(exc)) from exc
     return CanaryFarmReport(
         root=root_path,
@@ -1277,26 +1302,33 @@ def remove_canary_farm(root: Path) -> int:
     """
 
     root_path = _abspath(Path(root))
+    root_resolved = safe_resolve_dir(root_path)
+    if root_resolved is None:
+        return 0
     records = load_canary_farm(root_path)
     removed = 0
     for record in records:
-        path = root_path / record.rel_path
-        state = _farm_state(path)
+        path = root_resolved / record.rel_path
+        safe_path = is_safe_contained(path, root_resolved, strict=True)
+        if safe_path is None:
+            continue
+        state = _farm_state(safe_path)
         if not state.exists or not state.is_regular:
             continue
         if state.size != record.size or state.sha256 != record.sha256:
             continue
-        if not _farm_owned(path, record.marker):
+        if not _farm_owned(safe_path, record.marker):
             continue
         try:
-            path.unlink()
+            safe_path.unlink()
             removed += 1
         except OSError:
             continue
-    manifest = farm_manifest_path(root_path)
+    manifest = farm_manifest_path(root_resolved)
+    safe_manifest = is_safe_contained(manifest, root_resolved, strict=True)
     try:
-        if manifest.is_file():
-            manifest.unlink()
+        if safe_manifest is not None and safe_manifest.is_file():
+            safe_manifest.unlink()
     except OSError:
         pass
     return removed

@@ -26,6 +26,7 @@ untrusted project must not abort just because a platform primitive misbehaved.
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import hashlib
 import mmap
@@ -33,6 +34,7 @@ import os
 import sys
 import threading
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
@@ -44,6 +46,8 @@ from tauhaulity.core.telemetry import crc64 as _python_crc64
 DISABLE_NATIVE_ENV: Final[str] = "TAUHAULITY_NO_NATIVE"
 #: Environment variable pointing at a specific native library file or directory.
 LIBRARY_ENV: Final[str] = "TAUHAULITY_SILICON_SHIELD"
+#: Short explicit override for the native shield library path.
+SHIELD_LIB_ENV: Final[str] = "TAUHAULITY_SHIELD_LIB"
 #: Older alias kept working so an existing shell profile does not silently
 #: select a different backend after the rename.
 LEGACY_LIBRARY_ENV: Final[str] = "TAUHAULITY_NATIVE_LIB"
@@ -54,6 +58,8 @@ _SHA256_SIZE: Final[int] = 32
 _VERSION_LIMIT: Final[int] = 64
 _ENTROPY_TOLERANCE: Final[float] = 1e-9
 _MASK64: Final[int] = 0xFFFFFFFFFFFFFFFF
+#: Hard byte-length ceiling for buffers passed across the native FFI boundary.
+MAX_FFI_BUFFER_BYTES: Final[int] = 64 * 1024 * 1024
 
 #: Vectors the native library must reproduce before it is accepted.
 _SHA_VECTORS: Final[tuple[bytes, ...]] = (
@@ -151,8 +157,94 @@ def _as_bytes(data: Any) -> bytes:
         ) from exc
 
 
+@contextlib.contextmanager
+def _pinned_buffer_region(
+    buffer: Any,
+    size: int | None = None,
+) -> Iterator[tuple[int, int] | None]:
+    """Yield (address, length) while keeping any writable memoryview pinned.
+
+    Pinning the exported memoryview across the FFI call prevents concurrent
+    bytearray resizing/reallocation (use-after-free) while native code writes
+    into the underlying memory. Bounds are checked against both the object's
+    actual byte capacity and MAX_FFI_BUFFER_BYTES.
+    """
+
+    if isinstance(buffer, int) and not isinstance(buffer, bool):
+        if size is None or isinstance(size, bool):
+            yield None
+            return
+        try:
+            length = int(size)
+        except (TypeError, ValueError):
+            yield None
+            return
+        if buffer <= 0 or length <= 0 or length > MAX_FFI_BUFFER_BYTES:
+            yield None
+            return
+        yield (buffer, length)
+        return
+
+    try:
+        view = memoryview(buffer)
+    except TypeError:
+        try:
+            address = int(ctypes.addressof(buffer))
+            capacity = int(ctypes.sizeof(buffer))
+        except (TypeError, AttributeError):
+            yield None
+            return
+        if size is not None:
+            if isinstance(size, bool):
+                yield None
+                return
+            try:
+                length = int(size)
+            except (TypeError, ValueError):
+                yield None
+                return
+        else:
+            length = capacity
+        if address <= 0 or length <= 0 or length > capacity or length > MAX_FFI_BUFFER_BYTES:
+            yield None
+            return
+        yield (address, length)
+        return
+
+    shared: Any = None
+    try:
+        if view.readonly or not view.contiguous or view.nbytes == 0:
+            yield None
+            return
+        if size is not None:
+            if isinstance(size, bool):
+                yield None
+                return
+            try:
+                length = int(size)
+            except (TypeError, ValueError):
+                yield None
+                return
+        else:
+            length = int(view.nbytes)
+        if length <= 0 or length > view.nbytes or length > MAX_FFI_BUFFER_BYTES:
+            yield None
+            return
+        try:
+            shared = (ctypes.c_char * view.nbytes).from_buffer(view)
+        except (TypeError, ValueError):
+            yield None
+            return
+        yield (int(ctypes.addressof(shared)), length)
+    finally:
+        # Release the ctypes buffer wrapper before releasing the memoryview so
+        # CPython never sees a lingering buffer export on teardown.
+        shared = None
+        view.release()
+
+
 def _buffer_region(buffer: Any, size: int | None = None) -> tuple[int, int] | None:
-    """Resolve a buffer or raw address into an (address, length) pair.
+    """Resolve a buffer or raw address into a bounds-checked (address, length) pair.
 
     The memory primitives accept three shapes because callers differ: pillars
     pass a bytearray or mmap they already own, the seqlock layer may pass a raw
@@ -165,33 +257,8 @@ def _buffer_region(buffer: Any, size: int | None = None) -> tuple[int, int] | No
     mislead the caller about which pages are actually pinned.
     """
 
-    if isinstance(buffer, int) and not isinstance(buffer, bool):
-        if buffer <= 0 or size is None or int(size) <= 0:
-            return None
-        return buffer, int(size)
-    try:
-        view = memoryview(buffer)
-    except TypeError:
-        try:
-            address = int(ctypes.addressof(buffer))
-            length = int(ctypes.sizeof(buffer))
-        except (TypeError, AttributeError):
-            return None
-        if size is not None:
-            length = int(size)
-        if address <= 0 or length <= 0:
-            return None
-        return address, length
-    if view.readonly or not view.contiguous or view.nbytes == 0:
-        return None
-    length = int(size) if size is not None else int(view.nbytes)
-    if length <= 0 or length > view.nbytes:
-        return None
-    try:
-        shared = (ctypes.c_char * view.nbytes).from_buffer(view)
-    except (TypeError, ValueError):
-        return None
-    return int(ctypes.addressof(shared)), length
+    with _pinned_buffer_region(buffer, size) as region:
+        return region
 
 
 def _library_filenames() -> tuple[str, ...]:
@@ -213,7 +280,7 @@ def _library_filenames() -> tuple[str, ...]:
 def _explicit_library_value() -> str:
     """Return the library override from the environment, if any."""
 
-    for name in (LIBRARY_ENV, LEGACY_LIBRARY_ENV):
+    for name in (LIBRARY_ENV, SHIELD_LIB_ENV, LEGACY_LIBRARY_ENV):
         value = os.environ.get(name, "").strip()
         if value:
             return value
@@ -225,17 +292,17 @@ def _project_root() -> Path | None:
 
     loader.py lives at <root>/tauhaulity/primitives/loader.py while a wheel
     install lives at <site-packages>/tauhaulity/primitives/loader.py where
-    parents[2] is not a source root. Checking that the candidate contains the
-    crate manifest keeps the search honest instead of guessing.
+    parents[2] is not a source root. Checking only the path anchored to
+    __file__ (never Path.cwd()) prevents an untrusted workspace directory from
+    hijacking ctypes.CDLL() with a planted shared library.
     """
 
-    candidates = [Path(__file__).resolve().parents[2], Path.cwd()]
-    for candidate in candidates:
-        try:
-            if (candidate / "rust_silicon_shield" / "Cargo.toml").is_file():
-                return candidate
-        except OSError:
-            continue
+    candidate = Path(__file__).resolve().parents[2]
+    try:
+        if (candidate / "rust_silicon_shield" / "Cargo.toml").is_file():
+            return candidate
+    except OSError:
+        return None
     return None
 
 
@@ -274,14 +341,18 @@ def _crate_target_directories(root: Path) -> list[Path]:
 
 
 def _candidate_directories() -> tuple[Path, ...]:
-    """Return the directories searched for a native library, most preferred first."""
+    """Return the directories searched for a native library, most preferred first.
+
+    Only package-internal and __file__-anchored checkout directories are
+    searched; Path.cwd() is intentionally excluded so scanning an untrusted
+    repository cannot trigger DLL/SO hijacking.
+    """
 
     directories: list[Path] = []
     root = _project_root()
     if root is not None:
         directories.extend(_crate_target_directories(root))
     directories.append(Path(__file__).resolve().parent / "_native")
-    directories.extend(_crate_target_directories(Path.cwd()))
     return tuple(dict.fromkeys(directories))
 
 
@@ -618,7 +689,7 @@ class ShieldEngine:
         except (ValueError, TypeError):
             pass
         lib = self._lib
-        if lib is not None:
+        if lib is not None and len(payload) <= MAX_FFI_BUFFER_BYTES:
             try:
                 out = ctypes.create_string_buffer(_SHA256_SIZE)
                 status = int(lib.tauhaulity_sha256(payload, len(payload), ctypes.cast(out, ctypes.c_void_p)))
@@ -644,7 +715,7 @@ class ShieldEngine:
 
         payload = _as_bytes(data)
         lib = self._lib
-        if lib is not None:
+        if lib is not None and len(payload) <= MAX_FFI_BUFFER_BYTES:
             try:
                 return int(lib.tauhaulity_crc64(payload, len(payload))) & _MASK64
             except Exception as exc:
@@ -670,7 +741,7 @@ class ShieldEngine:
 
         payload = _as_bytes(data)
         lib = self._lib
-        if lib is not None:
+        if lib is not None and len(payload) <= MAX_FFI_BUFFER_BYTES:
             try:
                 value = float(lib.tauhaulity_shannon(payload, len(payload)))
                 if value == value and 0.0 <= value <= 8.0:
@@ -752,22 +823,32 @@ class ShieldEngine:
         return self._run_page_call("unlock_pages", buffer, size)
 
     def gf128_hash(self, h_bytes: bytes, aad: bytes, msg: bytes) -> bytes | None:
-        """Return 16-byte GHASH using verified Rust native symbol, or None."""
+        """Return 16-byte GHASH using verified Rust native symbol, or None.
+
+        Raises:
+            TypeError: When h_bytes, aad, or msg does not expose the buffer
+                protocol. Caller type errors never downgrade the native engine.
+        """
+        h_raw = _as_bytes(h_bytes)
+        aad_raw = _as_bytes(aad)
+        msg_raw = _as_bytes(msg)
         lib = self._lib
         if lib is None:
             return None
         sym = getattr(lib, "tauhaulity_gf128_tag", None)
-        if sym is None or len(h_bytes) != 16:
+        if sym is None or len(h_raw) != 16:
+            return None
+        if len(aad_raw) > MAX_FFI_BUFFER_BYTES or len(msg_raw) > MAX_FFI_BUFFER_BYTES:
             return None
         try:
             out = ctypes.create_string_buffer(16)
             status = int(
                 sym(
-                    _as_bytes(h_bytes),
-                    _as_bytes(aad),
-                    len(aad),
-                    _as_bytes(msg),
-                    len(msg),
+                    h_raw,
+                    aad_raw,
+                    len(aad_raw),
+                    msg_raw,
+                    len(msg_raw),
                     ctypes.cast(out, ctypes.c_void_p),
                 )
             )
@@ -786,15 +867,17 @@ class ShieldEngine:
         sym = getattr(lib, "tauhaulity_secure_zero", None)
         if sym is None:
             return -1
-        region = _buffer_region(buffer, size)
-        if region is None:
-            return -1
-        address, length = region
-        try:
-            return int(sym(ctypes.c_void_p(address), length))
-        except Exception as exc:
-            self._downgrade(f"native secure_zero failed: {type(exc).__name__}: {exc}")
-            return -1
+        with _pinned_buffer_region(buffer, size) as region:
+            if region is None:
+                return -1
+            address, length = region
+            if length > MAX_FFI_BUFFER_BYTES:
+                return -1
+            try:
+                return int(sym(ctypes.c_void_p(address), length))
+            except Exception as exc:
+                self._downgrade(f"native secure_zero failed: {type(exc).__name__}: {exc}")
+                return -1
 
     def _run_page_call(self, name: str, buffer: Any, size: int | None) -> bool:
         """Invoke a platform page primitive defensively."""
@@ -1034,5 +1117,6 @@ def _reset_engine() -> None:
     if engine is not None:
         try:
             engine.close()
-        except Exception:
-            pass
+        except (OSError, RuntimeError, AttributeError):
+            # Best-effort teardown during test resets; close() retires handles idempotently.
+            return

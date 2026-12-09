@@ -24,12 +24,16 @@ credential candidates are counted, never printed.
 from __future__ import annotations
 
 import importlib.util
-import os
 import struct
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Any, Final
+
+from tauhaulity.core.fs_guard import is_safe_contained, safe_resolve_dir, safe_walk_entries
+
+if TYPE_CHECKING:
+    from tauhaulity.tools.git_sentinel import GitSentinelReport
 
 POSTURE_STATES: Final[frozenset[str]] = frozenset({"on", "off", "stale", "missing", "na", "risk"})
 PROBLEM_STATES: Final[frozenset[str]] = frozenset({"off", "stale", "missing", "risk"})
@@ -340,7 +344,7 @@ def _probe_feed(root: Path) -> PostureItem:
 # ----------------------------------------------------------------- exposure
 
 
-def _list_listening() -> list:
+def _list_listening() -> list[Any]:
     """Return the kernel listening table through the shared port sweeper.
 
     Kept as a module level seam so a test can substitute a table without opening
@@ -352,7 +356,7 @@ def _list_listening() -> list:
     return list_listening()
 
 
-def _exposed_entries(entries: list) -> list:
+def _exposed_entries(entries: list[Any]) -> list[Any]:
     """Apply pillar nine's EXPOSURE_PORTS rule to a listening table.
 
     The rule lives in tauhaulity.pillars.p09_ports and is imported here instead of
@@ -394,18 +398,20 @@ def _probe_env_files(root: Path) -> PostureItem:
     """Report .env files present in the working tree (names only, never values)."""
 
     found: list[str] = []
-    inspected = 0
-    for current, dirs, names in os.walk(root):
-        depth = len(Path(current).relative_to(root).parts)
-        dirs[:] = sorted(name for name in dirs if name not in _PYC_SKIP_DIRS)
-        if depth >= _ENV_MAX_DEPTH:
-            dirs[:] = []
-        for name in sorted(names):
-            if inspected >= _ENV_MAX_FILES:
+    root_resolved = safe_resolve_dir(root)
+    if root_resolved is not None:
+        for _base, _depth, safe_files in safe_walk_entries(
+            root_resolved,
+            skip_dirs=_PYC_SKIP_DIRS,
+            max_depth=_ENV_MAX_DEPTH,
+            file_filter=lambda name: name == ".env" or name.startswith(".env."),
+        ):
+            for path in safe_files:
+                found.append(path.relative_to(root_resolved).as_posix())
+                if len(found) >= _ENV_MAX_FILES:
+                    break
+            if len(found) >= _ENV_MAX_FILES:
                 break
-            inspected += 1
-            if name == ".env" or name.startswith(".env."):
-                found.append(str(Path(current, name).relative_to(root).as_posix()))
     if found:
         listed = ", ".join(found[:_ENV_MAX_LISTED])
         return PostureItem(
@@ -423,7 +429,7 @@ def _probe_env_files(root: Path) -> PostureItem:
     )
 
 
-def _inspect_working_tree(root: Path):
+def _inspect_working_tree(root: Path) -> GitSentinelReport:
     """Scan the working tree for credential candidates through the shared sentinel."""
 
     from tauhaulity.tools.git_sentinel import inspect_repository
@@ -476,20 +482,22 @@ def _stale_bytecode(root: Path) -> tuple[int, int, bool]:
     stale = 0
     checked = 0
     truncated = False
-    for current, dirs, names in os.walk(root):
-        depth = len(Path(current).relative_to(root).parts)
-        dirs[:] = sorted(name for name in dirs if name not in _PYC_SKIP_DIRS)
+    root_resolved = safe_resolve_dir(root)
+    if root_resolved is None:
+        return stale, checked, truncated
+    for _base, depth, safe_files in safe_walk_entries(
+        root_resolved,
+        skip_dirs=_PYC_SKIP_DIRS,
+        max_depth=_PYC_MAX_DEPTH,
+        file_filter=lambda name: name.endswith(".pyc"),
+    ):
         if depth >= _PYC_MAX_DEPTH:
-            dirs[:] = []
             truncated = True
-        for name in sorted(names):
-            if not name.endswith(".pyc"):
-                continue
+        for path in safe_files:
             if checked >= _PYC_MAX_FILES:
                 truncated = True
                 break
             checked += 1
-            path = Path(current, name)
             try:
                 with path.open("rb") as handle:
                     header = handle.read(_PYC_HEADER_SIZE)
@@ -517,8 +525,12 @@ def _stale_bytecode(root: Path) -> tuple[int, int, bool]:
                 continue
             flags = struct.unpack("<I", header[4:8])[0]
             source = _inspect_pyc_source(path)
+            safe_source = is_safe_contained(source, root_resolved, strict=True)
+            if safe_source is None:
+                stale += 1
+                continue
             try:
-                source_stat = source.stat()
+                source_stat = safe_source.stat()
             except OSError:
                 stale += 1
                 continue
@@ -529,7 +541,7 @@ def _stale_bytecode(root: Path) -> tuple[int, int, bool]:
                     truncated = True
                     continue
                 try:
-                    source_bytes = source.read_bytes()
+                    source_bytes = safe_source.read_bytes()
                 except OSError:
                     stale += 1
                     continue

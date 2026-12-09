@@ -2,11 +2,11 @@
   "tauhaulity-guard": {
     "PreToolUse": [
       {
-        "matcher": "edit_file|write_file|run_command",
+        "matcher": "edit_file|write_file|run_command|view_file|read_file",
         "hooks": [
           {
             "type": "command",
-            "command": "python ./scripts/antigravity_hook.py pre-tool",
+            "command": "python -m tauhaulity.mcp.hooks pre-tool",
             "timeout": 10
           }
         ]
@@ -15,7 +15,7 @@
     "Stop": [
       {
         "type": "command",
-        "command": "python ./scripts/antigravity_hook.py stop",
+        "command": "python -m tauhaulity.mcp.hooks stop",
         "timeout": 10
       }
     ]

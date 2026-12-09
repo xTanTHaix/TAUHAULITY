@@ -22,7 +22,6 @@ new secret in the same file stays visible.
 
 from __future__ import annotations
 
-import os
 import re
 import subprocess
 from dataclasses import dataclass, field
@@ -30,6 +29,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Sequence
 
 from tauhaulity.core.entropy import shannon_entropy
+from tauhaulity.core.fs_guard import is_safe_contained, safe_resolve_dir, safe_walk_entries
 
 if TYPE_CHECKING:
     from tauhaulity.tools.allowlist import Baseline
@@ -616,22 +616,50 @@ def git_dir(root: Path) -> Path | None:
 
     A plain directory is used for submodules and for tests; a .git file appears
     in worktrees and contains a gitdir pointer, so both forms must resolve or
-    the hook installer would silently write into the wrong place.
+    the hook installer would silently write into the wrong place. Symlinks,
+    junctions, and escaping gitdir pointers are rejected fail-closed.
     """
 
-    root = Path(root)
-    candidate = root / ".git"
+    root_resolved = safe_resolve_dir(root)
+    if root_resolved is None:
+        return None
+    candidate = root_resolved / ".git"
+    safe_candidate = is_safe_contained(candidate, root_resolved, strict=True)
+    if safe_candidate is None:
+        return None
     try:
-        if candidate.is_dir():
-            return candidate
-        if candidate.is_file():
-            for line in candidate.read_text(encoding="utf-8", errors="replace").splitlines():
+        if safe_candidate.is_dir():
+            return safe_candidate
+        if safe_candidate.is_file():
+            with safe_candidate.open("rb") as handle:
+                raw_text = handle.read(8192).decode("utf-8", errors="replace")
+            for line in raw_text.splitlines():
                 stripped = line.strip()
                 if stripped.lower().startswith("gitdir:"):
-                    target = Path(stripped.split(":", 1)[1].strip())
-                    if not target.is_absolute():
-                        target = (root / target).resolve()
-                    return target
+                    raw_target = stripped.split(":", 1)[1].strip()
+                    if not raw_target or "\x00" in raw_target:
+                        return None
+                    target_path = Path(raw_target)
+                    if not target_path.is_absolute():
+                        safe_target = is_safe_contained(
+                            root_resolved / target_path, root_resolved, strict=True
+                        )
+                    else:
+                        safe_target = is_safe_contained(
+                            target_path, root_resolved, strict=True
+                        )
+                        if safe_target is None:
+                            parent_resolved = root_resolved.parent
+                            if (
+                                parent_resolved != root_resolved
+                                and parent_resolved.parent != parent_resolved
+                            ):
+                                safe_target = is_safe_contained(
+                                    target_path, parent_resolved, strict=True
+                                )
+                    if safe_target is not None and safe_target.is_dir():
+                        return safe_target
+                    return None
     except OSError:
         return None
     return None
@@ -1178,17 +1206,35 @@ def _looks_like_installation(directory: Path) -> bool:
     """
 
     try:
-        for marker in _INSTALL_MARKERS:
-            if (directory / marker).is_file():
-                return True
-        bin_dir = directory / "bin"
-        lib_dir = directory / "lib"
-        if not (bin_dir.is_dir() and lib_dir.is_dir()):
+        if directory.is_symlink() or directory.is_junction():
             return False
-        if not any((bin_dir / name).is_file() for name in _POSIX_INTERPRETERS):
+        dir_resolved = directory.resolve(strict=True)
+    except OSError:
+        return False
+    try:
+        for marker in _INSTALL_MARKERS:
+            candidate = dir_resolved / marker
+            if candidate.is_file() and is_safe_contained(candidate, dir_resolved, strict=True) is not None:
+                return True
+        bin_raw = dir_resolved / "bin"
+        lib_raw = dir_resolved / "lib"
+        if not (bin_raw.is_dir() and lib_raw.is_dir()):
+            return False
+        bin_dir = is_safe_contained(bin_raw, dir_resolved, strict=True)
+        lib_dir = is_safe_contained(lib_raw, dir_resolved, strict=True)
+        if bin_dir is None or lib_dir is None:
+            return False
+        if not any(
+            (candidate := bin_dir / name).is_file()
+            and is_safe_contained(candidate, dir_resolved, strict=True) is not None
+            for name in _POSIX_INTERPRETERS
+        ):
             return False
         for child in lib_dir.iterdir():
-            if child.name.startswith("python3") and child.is_dir():
+            if not child.name.startswith("python3"):
+                continue
+            safe_child = is_safe_contained(child, dir_resolved, strict=True)
+            if safe_child is not None and safe_child.is_dir():
                 return True
     except OSError:
         return False
@@ -1205,23 +1251,24 @@ def _candidate_files(root: Path) -> list[Path]:
     toolchain tree used to hide src/ and tests/ from the scan.
     """
 
+    root_resolved = safe_resolve_dir(root)
+    if root_resolved is None:
+        return []
+
+    def _is_candidate_name(name: str) -> bool:
+        return name.lower() in _SCAN_NAMES or Path(name).suffix.lower() in _SCAN_SUFFIXES
+
     candidates: list[Path] = []
-    for current, dirnames, filenames in os.walk(root):
-        base = Path(current)
-        kept: list[str] = []
-        for name in sorted(dirnames):
-            if name.lower() in _SKIP_DIRS:
-                continue
-            if _looks_like_installation(base / name):
-                continue
-            kept.append(name)
-        dirnames[:] = kept
-        for filename in sorted(filenames):
-            suffix = Path(filename).suffix.lower()
-            if filename.lower() in _SCAN_NAMES or suffix in _SCAN_SUFFIXES:
-                candidates.append(base / filename)
-                if len(candidates) >= _MAX_SCAN_FILES:
-                    return candidates
+    for _base, _depth, safe_files in safe_walk_entries(
+        root_resolved,
+        skip_dirs=_SKIP_DIRS,
+        dir_predicate=lambda dir_resolved, _name: not _looks_like_installation(dir_resolved),
+        file_filter=_is_candidate_name,
+    ):
+        for resolved_file in safe_files:
+            candidates.append(root / resolved_file.relative_to(root_resolved))
+            if len(candidates) >= _MAX_SCAN_FILES:
+                return candidates
     return candidates
 
 
@@ -1359,8 +1406,17 @@ def inspect_repository(
     directory = git_dir(root)
     hook_path = (directory / "hooks" / "pre-commit") if directory else None
     if directory is not None:
-        config = directory / "config"
-        text = _read_text_limited(config) if config.is_file() else None
+        dir_resolved = safe_resolve_dir(directory)
+        safe_config = (
+            is_safe_contained(dir_resolved / "config", dir_resolved, strict=True)
+            if dir_resolved is not None
+            else None
+        )
+        text = (
+            _read_text_limited(safe_config)
+            if safe_config is not None and safe_config.is_file()
+            else None
+        )
         if text:
             credentials = _remote_credentials(text)
     if credentials:
