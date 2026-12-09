@@ -14,7 +14,7 @@
 
 <p align="center"><a href="https://osv.dev"><img alt="OSV" src="https://img.shields.io/badge/dependency%20advisories-OSV-4285F4?style=flat-square&logo=google&logoColor=white"></a> <a href="https://github.com/ossf/malicious-packages"><img alt="OpenSSF malicious packages" src="https://img.shields.io/badge/threat%20feed-OpenSSF%20malicious--packages-2ea44f?style=flat-square&logo=openssf&logoColor=white"></a> <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog"><img alt="CISA KEV" src="https://img.shields.io/badge/threat%20intel-CISA%20KEV%202026.11.06-1f6feb?style=flat-square"></a> <a href="#how-much-protection-does-this-actually-give"><img alt="Measured detection and prevention" src="https://img.shields.io/badge/measured-26%20attack%20scenarios-ffd166?style=flat-square"></a> <img alt="Offline" src="https://img.shields.io/badge/network-optional%20by%20design-2ea44f?style=flat-square"> <img alt="Telemetry" src="https://img.shields.io/badge/telemetry-none-2ea44f?style=flat-square"> <img alt="MITRE ATT&CK" src="https://img.shields.io/badge/framework-MITRE%20ATT%26CK%20%2B%20OWASP%20Top%2010-8b949e?style=flat-square"></p>
 
-<p align="center"><a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/ci.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/codeql.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/osv.yml"><img alt="OSV Scanner" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/osv.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/security.yml"><img alt="Security lint" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/security.yml/badge.svg?branch=main"></a></p>
+<p align="center"><a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/ci.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/codeql.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/osv.yml"><img alt="OSV Scanner" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/osv.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/security.yml"><img alt="Security lint" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/security.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/scorecard.yml"><img alt="OpenSSF Scorecard Workflow" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/scorecard.yml/badge.svg?branch=main"></a> <a href="https://scorecard.dev/viewer/?uri=github.com/xTanTHaix/TAUHAULITY"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/xTanTHaix/TAUHAULITY/badge?style=flat-square"></a> <a href="SECURITY.md"><img alt="Security Policy" src="https://img.shields.io/badge/SECURITY.md-PVDP%20Enabled-2ea44f?style=flat-square"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/attestations"><img alt="SLSA Provenance" src="https://img.shields.io/badge/provenance-SLSA%20%2B%20Sigstore-1f6feb?style=flat-square"></a></p>
 
 <p align="center">
   <sub>Zero third-party runtime dependencies · English-only output · Windows Native + WSL2 Ubuntu/Debian · CPython 3.12 to 3.15 including the free-threaded builds · optional Rust silicon core with a transparent ctypes / pure-Python fallback</sub>
@@ -942,7 +942,7 @@ Every item below is a boundary of this version. Where the limit cannot be fixed 
 | Windows process attribution | The standard library cannot enumerate which process holds a file handle, so `watch --freeze` on Windows reports **why** it cannot act instead of guessing a PID |
 | Python 3.12 minimum | The interpreter guard uses PEP-578 and PEP-669; on 3.11 the CLI imports but `doctor` refuses by design rather than running with a weaker guarantee |
 | Free-threaded builds | Verified on 3.13t, 3.14t and 3.15t. The PID-verified seqlock has no true no-GIL stress harness beyond the suite, so a race under sustained parallel load is not proven impossible |
-| Release artifacts are unsigned | The wheel and zipapp ship with SHA256SUMS, but there is no code signing, no attestation and no PyPI publication in this repository |
+| Release provenance and signing | Release artifacts carry GitHub SLSA Build Provenance attestations (Sigstore) + SHA256SUMS (`gh attestation verify`); commercial Authenticode/notarization and PyPI publication are not shipped |
 
 </details>
 
@@ -1142,7 +1142,7 @@ python -m pytest tests/test_release_artifacts.py
 ## 📜 Changelog
 
 <details>
-<summary>🛡️ <strong>0.6.0a1 (v0.6.0-alpha1)</strong></summary>
+<summary><strong>0.6.0a1 (v0.6.0-alpha1)</strong></summary>
 
 **Phase 1 security hardening sweep, zero-dependency network/filesystem guards, hardened MCP/deserialization boundaries, `tauhaulity.br` remediation, and LIB Circuit Phase 1 foundation**
 
@@ -1155,7 +1155,7 @@ python -m pytest tests/test_release_artifacts.py
 </details>
 
 <details>
-<summary>🌉 <strong>0.5.0</strong></summary>
+<summary><strong>0.5.0</strong></summary>
 
 **Fault-tolerant defense bridge, standalone IDE MCP integration, Win32 Restart Manager lock lookup, and hardened CI runners**
 
@@ -1168,7 +1168,7 @@ python -m pytest tests/test_release_artifacts.py
 </details>
 
 <details>
-<summary>🧹 <strong>0.4.1</strong></summary>
+<summary><strong>0.4.1</strong></summary>
 
 **Security linting across the whole source tree, and one badge per workflow**
 
@@ -1179,7 +1179,7 @@ python -m pytest tests/test_release_artifacts.py
 </details>
 
 <details>
-<summary>🚨 <strong>0.4.0</strong></summary>
+<summary><strong>0.4.0</strong></summary>
 
 **Ransomware shape detection that stays quiet on a build, and backup destruction that is noticed before encryption starts**
 
@@ -1192,7 +1192,7 @@ python -m pytest tests/test_release_artifacts.py
 </details>
 
 <details>
-<summary>🧩 <strong>0.3.3</strong></summary>
+<summary><strong>0.3.3</strong></summary>
 
 **Containment that reaches children, and a boundary you can act on**
 
@@ -1203,7 +1203,7 @@ python -m pytest tests/test_release_artifacts.py
 
 </details>
 <details>
-<summary>🕳️ <strong>0.3.2</strong></summary>
+<summary><strong>0.3.2</strong></summary>
 
 **The last containment gap, and data that admits its age**
 
@@ -1214,7 +1214,7 @@ python -m pytest tests/test_release_artifacts.py
 
 </details>
 <details>
-<summary>🔒 <strong>0.3.1</strong></summary>
+<summary><strong>0.3.1</strong></summary>
 
 **Two prevention gaps closed**
 
@@ -1225,7 +1225,7 @@ python -m pytest tests/test_release_artifacts.py
 </details>
 
 <details>
-<summary>📡 <strong>0.3.0</strong></summary>
+<summary><strong>0.3.0</strong></summary>
 
 **Prevention, driven by real 2026 incident data**
 
@@ -1240,7 +1240,7 @@ python -m pytest tests/test_release_artifacts.py
 </details>
 
 <details>
-<summary>🥚 <strong>0.2.0b0</strong></summary>
+<summary><strong>0.2.0b0</strong></summary>
 
 **Detection that acts on the project, not only on itself**
 

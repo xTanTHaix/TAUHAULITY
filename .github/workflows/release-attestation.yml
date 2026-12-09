@@ -1,0 +1,111 @@
+name: Release Provenance and Assets
+
+on:
+  release:
+    types: [published]
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional existing release tag to attach verified artifacts (leave empty for provenance dry-run)"
+        required: false
+        default: ""
+        type: string
+
+concurrency:
+  group: release-provenance-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-attest:
+    name: Build, verify, and attest release artifacts
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    outputs:
+      release_tag: ${{ steps.resolve_tag.outputs.tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v6
+        with:
+          python-version: "3.13"
+
+      - name: Install pytest
+        run: python -m pip install --upgrade pip pytest
+
+      - name: Build release artifacts
+        run: |
+          python scripts/build_release.py
+          python -m pytest tests/test_release_artifacts.py --no-header
+          cat dist/SHA256SUMS
+
+      - name: Attest SLSA Build Provenance (Sigstore)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/tauhaulity-*.whl
+            dist/tauhaulity.pyz
+            dist/SHA256SUMS
+
+      - name: Upload workflow artifact bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tauhaulity-dist
+          path: |
+            dist/tauhaulity-*.whl
+            dist/tauhaulity.pyz
+            dist/SHA256SUMS
+          retention-days: 30
+
+      - name: Resolve target release tag
+        id: resolve_tag
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          RELEASE_TAG_EVENT: ${{ github.event.release.tag_name }}
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          TAG=""
+          if [ -n "${RELEASE_TAG_EVENT}" ]; then
+            TAG="${RELEASE_TAG_EVENT}"
+          elif [ "${EVENT_NAME}" = "push" ] && [ "${REF_TYPE}" = "tag" ]; then
+            TAG="${REF_NAME}"
+          elif [ -n "${INPUT_RELEASE_TAG}" ]; then
+            TAG="${INPUT_RELEASE_TAG}"
+          fi
+          printf 'tag=%s\n' "${TAG}" >> "${GITHUB_OUTPUT}"
+
+  attach-release-assets:
+    name: Attach attested artifacts to GitHub Release
+    needs: build-and-attest
+    if: needs.build-and-attest.outputs.release_tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download attested bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tauhaulity-dist
+          path: dist
+
+      - name: Upload verified artifacts to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          TARGET_TAG: ${{ needs.build-and-attest.outputs.release_tag }}
+        run: |
+          gh release upload "${TARGET_TAG}" dist/*.whl dist/tauhaulity.pyz dist/SHA256SUMS --repo "${GITHUB_REPOSITORY}" --clobber
