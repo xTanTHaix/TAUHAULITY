@@ -14,13 +14,22 @@ import pickle
 import socket
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
 
 from tauhaulity import bench, cli
+from tauhaulity.core.contracts import ScanContext, ScanOptions
+from tauhaulity.core.platform_probe import detect_platform
+from tauhaulity.core.policy import Policy
 from tauhaulity.daemon import undo_store, watch
-from tauhaulity.runtime import audit_hook
+from tauhaulity.defense import containment
+from tauhaulity.mcp import hud
+from tauhaulity.pillars import p11_git
+from tauhaulity.primitives import loader
+from tauhaulity.runtime import audit_hook, monitoring
+from tauhaulity.self_guard import manifest as sg_manifest
 from tauhaulity.tools import backup_guard, port_sweeper, quarantine, threat_feed
 
 
@@ -478,11 +487,17 @@ def test_cli_additional_branches(sample_project: Path, tmp_path: Path, capsys: p
             "--sign-pqc-pk",
             "d",
         ],
-        ["shield", "--watch", "--", sys.executable, "-c", "print('shield_ok')"],
     ):
         rc = cli.main(argv)
         assert isinstance(rc, int)
         capsys.readouterr()
+
+    # Exercise shield --watch with a real Python script file and verify EXIT_OK.
+    shield_script = tmp_path / "echo_ok.py"
+    shield_script.write_text("print('shield_ok')\n", encoding="utf-8")
+    rc_shield = cli.main(["shield", "--watch", "--", str(shield_script)])
+    assert rc_shield == cli.EXIT_OK
+    capsys.readouterr()
 
     # Plain-text pack build -> verify -> import without --json.
     keys_dir = tmp_path / "plain_keys"
@@ -762,13 +777,13 @@ def test_cli_quarantine_suppress_and_key_parsing(
     with pytest.raises(ValueError):
         cli._parse_signing_key("not-valid-hex")
 
-    # Quarantine CLI full lifecycle with a real candidate .pth file in a venv layout.
-    venv_dir = sample_project / ".venv"
-    venv_sp = venv_dir / "Lib" / "site-packages"
-    venv_sp.mkdir(parents=True)
-    (venv_dir / "pyvenv.cfg").write_text("home = /usr/bin\n", encoding="utf-8")
-    bad_pth = venv_sp / "evil_loader.pth"
-    bad_pth.write_text("import os; os.system('whoami')\n", encoding="utf-8")
+    # Quarantine CLI full lifecycle with an eligible malicious .pkl artifact outside excluded dirs.
+    class _BadPkl:
+        def __reduce__(self) -> tuple[object, tuple[str]]:
+            return (eval, ("1+1",))
+
+    bad_pkl = sample_project / "malicious_model.pkl"
+    bad_pkl.write_bytes(pickle.dumps(_BadPkl(), protocol=4))
 
     assert cli.main(["quarantine", "list", str(sample_project)]) == cli.EXIT_OK
     capsys.readouterr()
@@ -776,25 +791,26 @@ def test_cli_quarantine_suppress_and_key_parsing(
         ["quarantine", "apply", str(sample_project), "--all", "--reason", "test dry run", "--dry-run"]
     ) == cli.EXIT_OK
     capsys.readouterr()
-    assert bad_pth.exists()
+    assert bad_pkl.exists()
 
-    rc_q = cli.main(["quarantine", "apply", str(sample_project), "--all", "--reason", "quarantine bad pth", "--json"])
+    rc_q = cli.main(["quarantine", "apply", str(sample_project), "--all", "--reason", "quarantine bad pkl"])
     assert rc_q == cli.EXIT_OK
-    q_raw = capsys.readouterr().out.strip()
-    if q_raw.startswith("{"):
-        assert isinstance(json.loads(q_raw), dict)
-    if not bad_pth.exists():
-        assert cli.main(["quarantine", "restore", str(sample_project), "--latest"]) == cli.EXIT_OK
-        capsys.readouterr()
-        assert bad_pth.exists()
-        assert cli.main(
-            ["quarantine", "apply", str(sample_project), "--index", "1", "--reason", "indexed quarantine"]
-        ) == cli.EXIT_OK
-        capsys.readouterr()
-        items = quarantine.QuarantineStore(sample_project).list_items()
-        if items:
-            assert cli.main(["quarantine", "purge", str(sample_project), "--id", items[0].item_id]) == cli.EXIT_OK
-            capsys.readouterr()
+    q_out = capsys.readouterr().out
+    assert "malicious_model.pkl" in q_out
+    assert not bad_pkl.exists()
+
+    assert cli.main(["quarantine", "restore", str(sample_project), "--latest"]) == cli.EXIT_OK
+    capsys.readouterr()
+    assert bad_pkl.exists()
+
+    assert cli.main(
+        ["quarantine", "apply", str(sample_project), "--index", "1", "--reason", "indexed quarantine"]
+    ) == cli.EXIT_OK
+    capsys.readouterr()
+    items = quarantine.QuarantineStore(sample_project).list_items()
+    assert len(items) >= 1
+    assert cli.main(["quarantine", "purge", str(sample_project), "--id", items[0].item_id]) == cli.EXIT_OK
+    capsys.readouterr()
 
     # Suppress CLI lifecycle with a deterministic secret-like fixture line.
     fixture_tok = "ghp" + "_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"
@@ -848,3 +864,159 @@ def test_audit_hook_gate_install_unpatch_lifecycle(tmp_path: Path) -> None:
             audit_hook.unpatch_deserialization()
         if not was_egress:
             audit_hook.unpatch_egress()
+
+
+def test_containment_subprocess_and_timeout(tmp_path: Path) -> None:
+    pol = containment.ContainmentPolicy(timeout_s=5.0)
+    env = containment._sanitized_env(pol, extra={"TAUHAULITY_TEST_TAG": "1"})
+    assert env.get("TAUHAULITY_TEST_TAG") == "1"
+
+    ok = containment.run_contained(
+        [sys.executable, "-c", "print('contained_ok')"],
+        cwd=tmp_path,
+        policy=pol,
+        extra_env={"TAUHAULITY_TEST_TAG": "1"},
+    )
+    assert ok.returncode == 0
+    assert "contained_ok" in ok.stdout
+    assert ok.timed_out is False
+
+    short_pol = containment.ContainmentPolicy(timeout_s=0.4)
+    timed = containment.run_contained(
+        [sys.executable, "-c", "import time; time.sleep(5)"],
+        cwd=tmp_path,
+        policy=short_pol,
+    )
+    assert timed.timed_out is True
+
+
+def test_monitoring_tracer_and_mcp_hud(sample_project: Path) -> None:
+    assert isinstance(monitoring.available(), bool)
+    tracer = monitoring.MonitoringTracer()
+    assert isinstance(tracer.available(), bool)
+    st = tracer.self_test()
+    assert isinstance(st, dict) and "available" in st
+    if tracer.available():
+        started = tracer.start()
+        try:
+            assert monitoring._tauhaulity_monitoring_probe(3, 4) == 7
+            stats = tracer.stats()
+            assert isinstance(stats, dict)
+            funcs = tracer.functions()
+            assert isinstance(funcs, (list, tuple, set, dict))
+        finally:
+            if started:
+                tracer.stop()
+        tracer.reset()
+
+    hud._enable_vt_mode()
+    banner = hud.render_status_banner(sample_project)
+    assert isinstance(banner, str) and len(banner) > 0
+
+
+def test_self_guard_manifest_boundaries(tmp_path: Path) -> None:
+    # Duplicate JSON key rejection and helper validators.
+    with pytest.raises(ValueError):
+        sg_manifest._reject_duplicate_json_keys([("a", 1), ("a", 2)])
+    assert sg_manifest._is_strict_int(42) is True
+    assert sg_manifest._is_strict_int(True) is False
+    assert sg_manifest._is_hex_digest("ab" * 64, 128) is True
+    assert sg_manifest._is_hex_digest("zz" * 64, 128) is False
+    assert sg_manifest._normalize_relpath("tauhaulity/cli.py") == "tauhaulity/cli.py"
+    assert sg_manifest._normalize_relpath("a\\b.py") == "a/b.py"
+    for bad_rel in ("../evil.py", "/etc/passwd", "a\x00b.py", ""):
+        with pytest.raises(ValueError):
+            sg_manifest._normalize_relpath(bad_rel)
+
+    files = [("tauhaulity/__init__.py", b"__version__ = '0.6.0'\n"), ("tauhaulity/mod.py", b"X = 1\n")]
+    raw_manifest = sg_manifest.build_canonical_manifest(files, version="0.6.0")
+    file_map = dict(files)
+
+    ok, errs, digest = sg_manifest.verify_manifest_payload(
+        raw_manifest, lambda rel: file_map.get(rel), expected_version="0.6.0"
+    )
+    assert ok is True and not errs and len(digest) == 128
+
+    # Corrupt JSON, wrong version, tampered file content, and missing file must all fail closed.
+    bad_json_ok, _, _ = sg_manifest.verify_manifest_payload(b"{not-json", lambda rel: file_map.get(rel))
+    assert bad_json_ok is False
+    bad_ver_ok, _, _ = sg_manifest.verify_manifest_payload(
+        raw_manifest, lambda rel: file_map.get(rel), expected_version="9.9.9"
+    )
+    assert bad_ver_ok is False
+    tampered_map = dict(file_map)
+    tampered_map["tauhaulity/mod.py"] = b"X = 999\n"
+    bad_hash_ok, _, _ = sg_manifest.verify_manifest_payload(
+        raw_manifest, lambda rel: tampered_map.get(rel), expected_version="0.6.0"
+    )
+    assert bad_hash_ok is False
+    missing_ok, _, _ = sg_manifest.verify_manifest_payload(
+        raw_manifest, lambda rel: None, expected_version="0.6.0"
+    )
+    assert missing_ok is False
+
+    # Exercise filesystem reader and zip reader against temporary fixtures.
+    pkg_dir = tmp_path / "pkg"
+    (pkg_dir / "tauhaulity").mkdir(parents=True)
+    for rel, content in files:
+        (pkg_dir / rel).write_bytes(content)
+    fs_reader, fs_list = sg_manifest._build_filesystem_reader(pkg_dir / "tauhaulity")
+    assert fs_reader("tauhaulity/mod.py") == b"X = 1\n"
+    fs_paths, fs_errs = fs_list()
+    assert "tauhaulity/mod.py" in fs_paths and not fs_errs
+
+    zip_path = tmp_path / "bundle.zip"
+    with zipfile.ZipFile(zip_path, "w") as zf:
+        for rel, content in files:
+            zf.writestr(rel, content)
+    zip_reader, zip_list, zip_err = sg_manifest._build_zip_reader(zip_path, "")
+    assert zip_err is None
+    assert zip_reader("tauhaulity/mod.py") == b"X = 1\n"
+    zip_paths, zip_errs = zip_list()
+    assert "tauhaulity/mod.py" in zip_paths and not zip_errs
+
+    pkg_ok, mode, _, _ = sg_manifest.verify_package_manifest(strict=False)
+    assert isinstance(pkg_ok, bool) and isinstance(mode, str)
+
+
+def test_p11_git_helpers_and_pure_python_engine(sample_project: Path) -> None:
+    sample_tok = "ghp" + "_" + "Z9y8X7w6V5u4T3s2R1q0P9o8N7m6L5k4J3i2"
+    redacted, count = p11_git._local_redact(f"token={sample_tok}")
+    assert isinstance(redacted, str) and count >= 0
+    red_detail, _ = p11_git._redact_detail(f"leaked {sample_tok}")
+    assert isinstance(red_detail, str)
+    sig = p11_git._sign("hello", sample_project)
+    assert isinstance(sig, str) and len(sig) >= 32
+    assert isinstance(p11_git._hook_label(True), str)
+    assert isinstance(p11_git._hook_label(False), str)
+
+    ctx = ScanContext(
+        target=sample_project,
+        platform=detect_platform(),
+        policy=Policy(),
+        options=ScanOptions(generate_repro=False, record_telemetry=False),
+    )
+    finding = p11_git.probe(ctx)
+    assert finding.pillar == 11
+
+    # Exercise pure-Python ShieldEngine fallback methods directly (cross-platform).
+    eng = loader._emergency_engine(RuntimeError("forced pure-python fallback"))
+    assert len(eng.sha256(b"tauhaulity")) == 32
+    assert len(eng.sha512(b"tauhaulity")) == 64
+    assert isinstance(eng.crc64(b"tauhaulity"), int)
+    assert 0.0 <= eng.shannon(b"tauhaulity") <= 8.0
+    gh = eng.gf128_hash(b"\x01" * 16, b"hello", b"aad")
+    assert gh is None or len(gh) == 16
+    okm = eng.hkdf_sha512(b"ikm", b"salt", b"info", 32)
+    assert len(okm) == 32
+    key = b"\x42" * 32
+    nonce = b"\x24" * 24
+    sealed = eng.xchacha20_poly1305_seal(key, nonce, b"secret message", b"aad")
+    assert isinstance(sealed, (bytes, bytearray)) and len(sealed) == len(b"secret message") + 16
+    pt = eng.xchacha20_poly1305_open(key, nonce, sealed, b"aad")
+    assert pt == b"secret message"
+    buf = bytearray(b"sensitive-key-material")
+    assert isinstance(eng.secure_zero(buf), int)
+    assert isinstance(eng.qpc(), int)
+    assert isinstance(eng.has_native_circuit, bool)
+    assert isinstance(eng.page_seal_status(), dict)
