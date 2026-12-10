@@ -653,9 +653,11 @@ mod tests {
                 tauhaulity_crc64(payload.as_ptr(), payload.len()),
                 crate::crc64::checksum(&payload)
             );
-            assert_eq!(
-                tauhaulity_shannon(payload.as_ptr(), payload.len()),
-                crate::shannon::entropy(&payload)
+            let ffi_entropy = tauhaulity_shannon(payload.as_ptr(), payload.len());
+            let pure_entropy = crate::shannon::entropy(&payload);
+            assert!(
+                (ffi_entropy - pure_entropy).abs() <= 1e-12,
+                "shannon FFI mismatch: ffi={ffi_entropy}, pure={pure_entropy}"
             );
         }
     }

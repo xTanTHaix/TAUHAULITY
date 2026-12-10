@@ -34,11 +34,7 @@ pub fn entropy(data: &[u8]) -> f64 {
         }
     }
     let measured = total.log2() - accumulator / total;
-    if measured < 0.0 {
-        0.0
-    } else {
-        measured
-    }
+    measured.clamp(0.0, 8.0)
 }
 
 #[cfg(test)]
