@@ -32,6 +32,16 @@ python scripts/build_release.py
 python scripts/make_demo.py --check
 ```
 
+## Developer Certificate of Origin (DCO)
+
+All contributors must certify that they have the right to submit their work under the repository's MIT license by signing off every commit using the **Developer Certificate of Origin (DCO 1.1)** (`https://developercertificate.org/`):
+
+```console
+git commit -s -m "feat: describe your change"
+```
+
+This adds a `Signed-off-by: Your Name <you@example.com>` trailer to each commit message. Contributions must also adhere to [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) and the decision-making process in [GOVERNANCE.md](GOVERNANCE.md).
+
 ## Reporting Issues & Security Bugs
 
 - **General bugs & feature requests:** Open an issue at <https://github.com/xTanTHaix/TAUHAULITY/issues>.
