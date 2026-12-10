@@ -1,0 +1,16 @@
+title = "TAUHAULITY gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Public IETF/NIST TLS and Post-Quantum algorithm identifiers mistaken for generic-api-key"
+regexTarget = "secret"
+regexes = [
+  '''^X25519MLKEM768$''',
+  '''^SecP256r1MLKEM768$''',
+  '''^SecP384r1MLKEM1024$''',
+  '''^ML-KEM-1024$''',
+  '''^ML-DSA-87$''',
+  '''^SLH-DSA-SHA2-128s$''',
+]
