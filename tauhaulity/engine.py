@@ -14,7 +14,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from tauhaulity.core.contracts import (
     PILLAR_SPECS,
@@ -30,6 +30,7 @@ from tauhaulity.core.scorecard import Scorecard, compute_scorecard
 from tauhaulity.core.telemetry import TelemetryFrame, pack_score
 from tauhaulity.core.verdict import Verdict, compute_verdict
 from tauhaulity.pillars import load_pillars
+from tauhaulity.self_guard import enforce_self_integrity
 
 if TYPE_CHECKING:
     from tauhaulity.dossier.report import DossierReport
@@ -99,7 +100,7 @@ def resolve_target(target: str | Path) -> Path:
     return resolved if resolved.is_dir() else resolved.parent
 
 
-def _resolve_bridge_router():
+def _resolve_bridge_router() -> Any:
     """Return DEFAULT_ROUTER unless disabled by TAUHAULITY_NO_BRIDGE or unavailable."""
     raw = os.environ.get("TAUHAULITY_NO_BRIDGE", "").strip().lower()
     if raw in {"1", "true", "yes", "on"}:
@@ -189,6 +190,7 @@ def run_scan(
     options: ScanOptions | None = None,
     write_reports: bool = True,
     out_dir: str | Path | None = None,
+    strict_self: bool = False,
 ) -> ScanResult:
     """Run the full twelve pillar scan and optionally render dossiers.
 
@@ -199,14 +201,17 @@ def run_scan(
         write_reports: When False the scan stops after the verdict, which keeps
             programmatic callers from writing files as a side effect.
         out_dir: Report directory; defaults to the project root.
+        strict_self: Require a sealed self-manifest even in a source checkout.
 
     Returns:
         ScanResult carrying findings, verdict, report object and written paths.
 
     Raises:
+        SelfIntegrityError: Fail-closed when TAUHAULITY detects self-tampering.
         ScanError: When the target cannot be resolved.
     """
 
+    enforce_self_integrity(strict=strict_self)
     started = time.monotonic()
     root = resolve_target(target)
     effective_options = options or ScanOptions()

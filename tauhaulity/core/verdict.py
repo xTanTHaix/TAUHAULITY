@@ -10,6 +10,7 @@ critical one.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Final
 
 from tauhaulity.core.contracts import (
     PILLAR_SPECS,
@@ -17,11 +18,17 @@ from tauhaulity.core.contracts import (
     status_severity,
 )
 
-VERDICT_SAFE = "SAFE"
-VERDICT_AT_RISK = "AT_RISK"
-VERDICT_CRITICAL = "CRITICAL"
+VERDICT_SAFE: Final[str] = "SAFE"
+VERDICT_AT_RISK: Final[str] = "AT_RISK"
+VERDICT_CRITICAL: Final[str] = "CRITICAL"
+VERDICT_SELF_COMPROMISED: Final[str] = "SELF_COMPROMISED"
 
-_CODE_BY_NAME = {VERDICT_SAFE: 0, VERDICT_AT_RISK: 1, VERDICT_CRITICAL: 2}
+_CODE_BY_NAME: Final[dict[str, int]] = {
+    VERDICT_SAFE: 0,
+    VERDICT_AT_RISK: 1,
+    VERDICT_CRITICAL: 2,
+    VERDICT_SELF_COMPROMISED: 3,
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,7 +36,7 @@ class Verdict:
     """Final security verdict derived from all pillar findings.
 
     Attributes:
-        name: SAFE, AT_RISK or CRITICAL.
+        name: SAFE, AT_RISK, CRITICAL, or SELF_COMPROMISED.
         code: Numeric code used by the telemetry frame and the JSON dossier.
         risk: Aggregate risk score in the range zero to ten.
         bitmask: Twelve bit mask, bit zero is pillar one, set when not benign.

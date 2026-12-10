@@ -55,6 +55,18 @@ LEGACY_LIBRARY_ENV: Final[str] = "TAUHAULITY_NATIVE_LIB"
 _LIBRARY_STEM: Final[str] = "tauhaulity_silicon_shield"
 _TRUTHY: Final[frozenset[str]] = frozenset({"1", "true", "yes", "on"})
 _SHA256_SIZE: Final[int] = 32
+_SHA512_SIZE: Final[int] = 64
+_AEAD_KEY_SIZE: Final[int] = 32
+_AEAD_NONCE_SIZE: Final[int] = 24
+_AEAD_TAG_SIZE: Final[int] = 16
+_MAX_HKDF_SHA512_LEN: Final[int] = 255 * _SHA512_SIZE
+_CIRCUIT_SYMBOLS: Final[tuple[str, ...]] = (
+    "tauhaulity_sha512",
+    "tauhaulity_hkdf_sha512",
+    "tauhaulity_xchacha20_poly1305_seal",
+    "tauhaulity_xchacha20_poly1305_open",
+    "tauhaulity_disable_core_dumps",
+)
 _VERSION_LIMIT: Final[int] = 64
 _ENTROPY_TOLERANCE: Final[float] = 1e-9
 _MASK64: Final[int] = 0xFFFFFFFFFFFFFFFF
@@ -448,6 +460,55 @@ def _configure_symbols(lib: Any) -> None:
     if zero_sym is not None:
         zero_sym.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
         zero_sym.restype = ctypes.c_int
+    sha512_sym = getattr(lib, "tauhaulity_sha512", None)
+    if sha512_sym is not None:
+        sha512_sym.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.c_void_p]
+        sha512_sym.restype = ctypes.c_int
+    hkdf_sym = getattr(lib, "tauhaulity_hkdf_sha512", None)
+    if hkdf_sym is not None:
+        hkdf_sym.argtypes = [
+            ctypes.c_char_p,
+            ctypes.c_size_t,
+            ctypes.c_char_p,
+            ctypes.c_size_t,
+            ctypes.c_char_p,
+            ctypes.c_size_t,
+            ctypes.c_void_p,
+            ctypes.c_size_t,
+        ]
+        hkdf_sym.restype = ctypes.c_int
+    seal_sym = getattr(lib, "tauhaulity_xchacha20_poly1305_seal", None)
+    if seal_sym is not None:
+        seal_sym.argtypes = [
+            ctypes.c_char_p,
+            ctypes.c_char_p,
+            ctypes.c_char_p,
+            ctypes.c_size_t,
+            ctypes.c_char_p,
+            ctypes.c_size_t,
+            ctypes.c_void_p,
+            ctypes.c_size_t,
+            ctypes.POINTER(ctypes.c_size_t),
+        ]
+        seal_sym.restype = ctypes.c_int
+    open_sym = getattr(lib, "tauhaulity_xchacha20_poly1305_open", None)
+    if open_sym is not None:
+        open_sym.argtypes = [
+            ctypes.c_char_p,
+            ctypes.c_char_p,
+            ctypes.c_char_p,
+            ctypes.c_size_t,
+            ctypes.c_char_p,
+            ctypes.c_size_t,
+            ctypes.c_void_p,
+            ctypes.c_size_t,
+            ctypes.POINTER(ctypes.c_size_t),
+        ]
+        open_sym.restype = ctypes.c_int
+    core_sym = getattr(lib, "tauhaulity_disable_core_dumps", None)
+    if core_sym is not None:
+        core_sym.argtypes = []
+        core_sym.restype = ctypes.c_int
 
 
 def _load_library(path: Path) -> tuple[Any, str]:
@@ -534,6 +595,119 @@ def _verify_parity(lib: Any, path: Path) -> None:
         st = int(zero_sym(ctypes.cast(probe_buf, ctypes.c_void_p), 16))
         if st != 0 or probe_buf.raw != (b"\x00" * 16):
             raise _NativeRejected(f"{path.name}: secure_zero verification failed")
+    sha512_sym = getattr(lib, "tauhaulity_sha512", None)
+    if sha512_sym is not None:
+        out512 = ctypes.create_string_buffer(_SHA512_SIZE)
+        for payload in _SHA_VECTORS:
+            st = int(sha512_sym(payload, len(payload), ctypes.cast(out512, ctypes.c_void_p)))
+            if st != 0 or out512.raw != hashlib.sha512(payload).digest():
+                raise _NativeRejected(
+                    f"{path.name}: sha512 mismatch on a {len(payload)} byte vector"
+                )
+    hkdf_sym = getattr(lib, "tauhaulity_hkdf_sha512", None)
+    if hkdf_sym is not None:
+        # Cross-verify RFC 5869 Test Case 1 evaluated with HMAC-SHA-512.
+        tc1_salt = bytes(range(0x0D))
+        tc1_ikm = bytes.fromhex("0b" * 22)
+        tc1_info = bytes(range(0xF0, 0xFA))
+        tc1_expected = bytes.fromhex(
+            "832390086cda71fb47625bb5ceb168e4c8e26a1a16ed34d9fc7fe92c14815793"
+            "38da362cb8d9f925d7cb"
+        )
+        okm_buf = ctypes.create_string_buffer(len(tc1_expected))
+        st = int(
+            hkdf_sym(
+                tc1_salt,
+                len(tc1_salt),
+                tc1_ikm,
+                len(tc1_ikm),
+                tc1_info,
+                len(tc1_info),
+                ctypes.cast(okm_buf, ctypes.c_void_p),
+                len(tc1_expected),
+            )
+        )
+        if st != 0 or okm_buf.raw != tc1_expected:
+            raise _NativeRejected(f"{path.name}: hkdf_sha512 RFC 5869 vector mismatch")
+    seal_sym = getattr(lib, "tauhaulity_xchacha20_poly1305_seal", None)
+    open_sym = getattr(lib, "tauhaulity_xchacha20_poly1305_open", None)
+    if seal_sym is not None and open_sym is not None:
+        # Cross-verify draft-irtf-cfrg-xchacha Section A.3.1 test vector before trusting native AEAD.
+        vec_key = bytes.fromhex(
+            "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
+        )
+        vec_nonce = bytes.fromhex("404142434445464748494a4b4c4d4e4f5051525354555657")
+        vec_aad = bytes.fromhex("50515253c0c1c2c3c4c5c6c7")
+        vec_pt = (
+            b"Ladies and Gentlemen of the class of '99: "
+            b"If I could offer you only one tip for the future, sunscreen would be it."
+        )
+        vec_expected = bytes.fromhex(
+            "bd6d179d3e83d43b9576579493c0e939"
+            "572a1700252bfaccbed2902c21396cbb"
+            "731c7f1b0b4aa6440bf3a82f4eda7e39"
+            "ae64c6708c54c216cb96b72e1213b452"
+            "2f8c9ba40db5d945b11b69b982c1bb9e"
+            "3f3fac2bc369488f76b2383565d3fff9"
+            "21f9664c97637da9768812f615c68b13"
+            "b52e"
+            "c0875924c1c7987947deafd8780acf49"
+        )
+        sealed_buf = ctypes.create_string_buffer(len(vec_expected))
+        sealed_len = ctypes.c_size_t(0)
+        st = int(
+            seal_sym(
+                vec_key,
+                vec_nonce,
+                vec_pt,
+                len(vec_pt),
+                vec_aad,
+                len(vec_aad),
+                ctypes.cast(sealed_buf, ctypes.c_void_p),
+                len(vec_expected),
+                ctypes.byref(sealed_len),
+            )
+        )
+        if st != 0 or int(sealed_len.value) != len(vec_expected) or sealed_buf.raw != vec_expected:
+            raise _NativeRejected(f"{path.name}: xchacha20_poly1305_seal vector mismatch")
+
+        opened_buf = ctypes.create_string_buffer(len(vec_pt))
+        opened_len = ctypes.c_size_t(0)
+        st_open = int(
+            open_sym(
+                vec_key,
+                vec_nonce,
+                vec_expected,
+                len(vec_expected),
+                vec_aad,
+                len(vec_aad),
+                ctypes.cast(opened_buf, ctypes.c_void_p),
+                len(vec_pt),
+                ctypes.byref(opened_len),
+            )
+        )
+        if st_open != 0 or int(opened_len.value) != len(vec_pt) or opened_buf.raw != vec_pt:
+            raise _NativeRejected(f"{path.name}: xchacha20_poly1305_open vector mismatch")
+
+        tampered = bytearray(vec_expected)
+        tampered[-1] ^= 0x01
+        dirty_buf = ctypes.create_string_buffer(b"\xff" * len(vec_pt), len(vec_pt))
+        tamper_len = ctypes.c_size_t(99)
+        st_bad = int(
+            open_sym(
+                vec_key,
+                vec_nonce,
+                bytes(tampered),
+                len(tampered),
+                vec_aad,
+                len(vec_aad),
+                ctypes.cast(dirty_buf, ctypes.c_void_p),
+                len(vec_pt),
+                ctypes.byref(tamper_len),
+            )
+        )
+        if st_bad != -5 or int(tamper_len.value) != 0 or dirty_buf.raw != (b"\x00" * len(vec_pt)):
+            raise _NativeRejected(f"{path.name}: xchacha20_poly1305_open tag rejection failed")
 
 
 class ShieldEngine:
@@ -556,6 +730,7 @@ class ShieldEngine:
         self.detail: str = "engine not initialised"
         self._lib: Any = None
         self._lib_path: str = ""
+        self._has_circuit_symbols: bool = False
         self._retired_libraries: list[Any] = []
         self._platform: Any = None
         self._platform_checked: bool = False
@@ -590,6 +765,9 @@ class ShieldEngine:
                 continue
             self._lib = lib
             self._lib_path = str(candidate)
+            self._has_circuit_symbols = all(
+                getattr(lib, sym_name, None) is not None for sym_name in _CIRCUIT_SYMBOLS
+            )
             self.backend = "rust"
             self.available = True
             self.version = version
@@ -641,6 +819,7 @@ class ShieldEngine:
             if self._lib is not None:
                 self._retired_libraries.append(self._lib)
                 self._lib = None
+            self._has_circuit_symbols = False
             self.available = False
             module = self._platform_module()
             if module is not None:
@@ -879,6 +1058,215 @@ class ShieldEngine:
                 self._downgrade(f"native secure_zero failed: {type(exc).__name__}: {exc}")
                 return -1
 
+    @property
+    def has_native_circuit(self) -> bool:
+        """True when the verified Rust cdylib exposes all Phase 2 circuit C ABI symbols."""
+
+        return bool(self._lib is not None and self._has_circuit_symbols)
+
+    def sha512(self, data: bytes) -> bytes:
+        """Return the 64-byte RFC 6234 SHA-512 digest via native Rust core or hashlib fallback."""
+
+        payload = _as_bytes(data)
+        lib = self._lib
+        if lib is not None and len(payload) <= MAX_FFI_BUFFER_BYTES:
+            sym = getattr(lib, "tauhaulity_sha512", None)
+            if sym is not None:
+                try:
+                    out = ctypes.create_string_buffer(_SHA512_SIZE)
+                    status = int(
+                        sym(payload, len(payload), ctypes.cast(out, ctypes.c_void_p))
+                    )
+                    if status == 0:
+                        return out.raw
+                    self._downgrade(f"native sha512 returned status {status}")
+                except (OSError, ValueError, TypeError, ctypes.ArgumentError, RuntimeError) as exc:
+                    self._downgrade(f"native sha512 failed: {type(exc).__name__}: {exc}")
+        return hashlib.sha512(payload).digest()
+
+    def hkdf_sha512(self, salt: bytes, ikm: bytes, info: bytes, length: int) -> bytes:
+        """Compute RFC 5869 HKDF-SHA-512 (Extract + Expand) via Rust native core or stdlib."""
+
+        salt_raw = _as_bytes(salt)
+        ikm_raw = _as_bytes(ikm)
+        info_raw = _as_bytes(info)
+        if not isinstance(length, int) or isinstance(length, bool):
+            raise TypeError(f"length must be int, got {type(length).__name__}")
+        if length < 0 or length > _MAX_HKDF_SHA512_LEN:
+            raise ValueError(f"length must be in [0, {_MAX_HKDF_SHA512_LEN}], got {length}")
+        if length == 0:
+            return b""
+
+        lib = self._lib
+        if (
+            lib is not None
+            and len(salt_raw) <= MAX_FFI_BUFFER_BYTES
+            and len(ikm_raw) <= MAX_FFI_BUFFER_BYTES
+            and len(info_raw) <= MAX_FFI_BUFFER_BYTES
+        ):
+            sym = getattr(lib, "tauhaulity_hkdf_sha512", None)
+            if sym is not None:
+                try:
+                    out = ctypes.create_string_buffer(length)
+                    status = int(
+                        sym(
+                            salt_raw,
+                            len(salt_raw),
+                            ikm_raw,
+                            len(ikm_raw),
+                            info_raw,
+                            len(info_raw),
+                            ctypes.cast(out, ctypes.c_void_p),
+                            length,
+                        )
+                    )
+                    if status == 0:
+                        return out.raw
+                    self._downgrade(f"native hkdf_sha512 returned status {status}")
+                except (OSError, ValueError, TypeError, ctypes.ArgumentError, RuntimeError) as exc:
+                    self._downgrade(f"native hkdf_sha512 failed: {type(exc).__name__}: {exc}")
+
+        from tauhaulity.circuit.combiner import hkdf_sha512_expand, hkdf_sha512_extract
+
+        prk = hkdf_sha512_extract(salt_raw, ikm_raw)
+        return hkdf_sha512_expand(prk, info_raw, length)
+
+    def xchacha20_poly1305_seal(
+        self,
+        key: bytes,
+        nonce: bytes,
+        plaintext: bytes,
+        aad: bytes = b"",
+    ) -> bytes:
+        """Seal plaintext and AAD under XChaCha20-Poly1305 via native core or pure Python."""
+
+        key_raw = _as_bytes(key)
+        nonce_raw = _as_bytes(nonce)
+        pt_raw = _as_bytes(plaintext)
+        aad_raw = _as_bytes(aad)
+        if len(key_raw) != _AEAD_KEY_SIZE:
+            raise ValueError(f"key must be {_AEAD_KEY_SIZE} bytes, got {len(key_raw)}")
+        if len(nonce_raw) != _AEAD_NONCE_SIZE:
+            raise ValueError(f"nonce must be {_AEAD_NONCE_SIZE} bytes, got {len(nonce_raw)}")
+
+        lib = self._lib
+        needed = len(pt_raw) + _AEAD_TAG_SIZE
+        if (
+            lib is not None
+            and needed <= MAX_FFI_BUFFER_BYTES
+            and len(aad_raw) <= MAX_FFI_BUFFER_BYTES
+        ):
+            sym = getattr(lib, "tauhaulity_xchacha20_poly1305_seal", None)
+            if sym is not None:
+                try:
+                    out = ctypes.create_string_buffer(needed)
+                    out_len = ctypes.c_size_t(0)
+                    status = int(
+                        sym(
+                            key_raw,
+                            nonce_raw,
+                            pt_raw,
+                            len(pt_raw),
+                            aad_raw,
+                            len(aad_raw),
+                            ctypes.cast(out, ctypes.c_void_p),
+                            needed,
+                            ctypes.byref(out_len),
+                        )
+                    )
+                    if status == 0 and int(out_len.value) == needed:
+                        return out.raw
+                    self._downgrade(f"native xchacha20_poly1305_seal returned status {status}")
+                except (OSError, ValueError, TypeError, ctypes.ArgumentError, RuntimeError) as exc:
+                    self._downgrade(
+                        f"native xchacha20_poly1305_seal failed: {type(exc).__name__}: {exc}"
+                    )
+
+        from tauhaulity.circuit.aead import xchacha20_poly1305_seal_python
+
+        return xchacha20_poly1305_seal_python(key_raw, nonce_raw, pt_raw, aad_raw)
+
+    def xchacha20_poly1305_open(
+        self,
+        key: bytes,
+        nonce: bytes,
+        ciphertext_and_tag: bytes,
+        aad: bytes = b"",
+    ) -> bytes:
+        """Authenticate and open XChaCha20-Poly1305 ciphertext + tag via native core or Python."""
+
+        from tauhaulity.circuit.aead import (
+            AeadAuthenticationError,
+            xchacha20_poly1305_open_python,
+        )
+
+        key_raw = _as_bytes(key)
+        nonce_raw = _as_bytes(nonce)
+        ct_raw = _as_bytes(ciphertext_and_tag)
+        aad_raw = _as_bytes(aad)
+        if len(key_raw) != _AEAD_KEY_SIZE:
+            raise ValueError(f"key must be {_AEAD_KEY_SIZE} bytes, got {len(key_raw)}")
+        if len(nonce_raw) != _AEAD_NONCE_SIZE:
+            raise ValueError(f"nonce must be {_AEAD_NONCE_SIZE} bytes, got {len(nonce_raw)}")
+        if len(ct_raw) < _AEAD_TAG_SIZE:
+            raise AeadAuthenticationError(
+                f"Ciphertext shorter than {_AEAD_TAG_SIZE}-byte Poly1305 tag"
+            )
+
+        pt_len = len(ct_raw) - _AEAD_TAG_SIZE
+        lib = self._lib
+        if (
+            lib is not None
+            and len(ct_raw) <= MAX_FFI_BUFFER_BYTES
+            and len(aad_raw) <= MAX_FFI_BUFFER_BYTES
+        ):
+            sym = getattr(lib, "tauhaulity_xchacha20_poly1305_open", None)
+            if sym is not None:
+                try:
+                    out = ctypes.create_string_buffer(max(pt_len, 1))
+                    out_len = ctypes.c_size_t(0)
+                    status = int(
+                        sym(
+                            key_raw,
+                            nonce_raw,
+                            ct_raw,
+                            len(ct_raw),
+                            aad_raw,
+                            len(aad_raw),
+                            ctypes.cast(out, ctypes.c_void_p),
+                            pt_len,
+                            ctypes.byref(out_len),
+                        )
+                    )
+                    if status == 0 and int(out_len.value) == pt_len:
+                        return out.raw[:pt_len]
+                    if status == -5:
+                        raise AeadAuthenticationError("Poly1305 authentication tag mismatch")
+                    self._downgrade(f"native xchacha20_poly1305_open returned status {status}")
+                except AeadAuthenticationError:
+                    raise
+                except (OSError, ValueError, TypeError, ctypes.ArgumentError, RuntimeError) as exc:
+                    self._downgrade(
+                        f"native xchacha20_poly1305_open failed: {type(exc).__name__}: {exc}"
+                    )
+
+        return xchacha20_poly1305_open_python(key_raw, nonce_raw, ct_raw, aad_raw)
+
+    def disable_core_dumps(self) -> bool:
+        """Invoke the Rust native core-dump suppression hook when loaded."""
+
+        lib = self._lib
+        if lib is None:
+            return False
+        sym = getattr(lib, "tauhaulity_disable_core_dumps", None)
+        if sym is None:
+            return False
+        try:
+            return int(sym()) == 0
+        except (OSError, ValueError, TypeError, ctypes.ArgumentError, RuntimeError) as exc:
+            self._downgrade(f"native disable_core_dumps failed: {type(exc).__name__}: {exc}")
+            return False
+
     def _run_page_call(self, name: str, buffer: Any, size: int | None) -> bool:
         """Invoke a platform page primitive defensively."""
 
@@ -1021,6 +1409,7 @@ class ShieldEngine:
             if self._lib is not None:
                 self._retired_libraries.append(self._lib)
                 self._lib = None
+            self._has_circuit_symbols = False
             self.available = False
             module = self._platform_module()
             if module is not None:
@@ -1037,6 +1426,9 @@ class ShieldEngine:
         """True once close() has retired the native handle."""
 
         return self._closed
+
+
+NativeEngine = ShieldEngine
 
 
 def _page_size() -> int:
@@ -1067,6 +1459,7 @@ def _emergency_engine(exc: BaseException) -> ShieldEngine:
     engine.detail = f"engine construction failed: {type(exc).__name__}: {exc}"
     engine._lib = None
     engine._lib_path = ""
+    engine._has_circuit_symbols = False
     engine._retired_libraries = []
     engine._platform = None
     engine._platform_checked = True

@@ -239,6 +239,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(not(miri))]
     fn million_a_vector_matches_nist() {
         let payload = vec![b'a'; 1_000_000];
         assert_eq!(

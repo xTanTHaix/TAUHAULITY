@@ -76,6 +76,7 @@ mod tests {
             0x2389_d28a_d35e_eed9
         );
         assert_eq!(checksum(b"hello world"), 0x296d_f20e_6a99_84c1);
+        #[cfg(not(miri))]
         assert_eq!(checksum(&vec![b'a'; 1_000_000]), 0x1fc6_0f36_336c_8798);
     }
 

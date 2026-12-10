@@ -16,6 +16,7 @@ from pathlib import Path
 
 from tauhaulity.core.contracts import PILLAR_SPECS
 from tauhaulity.core.platform_probe import detect_platform
+from tauhaulity.self_guard import SelfIntegrityReport, verify_self_integrity
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +40,7 @@ class DoctorReport:
 
     checks: list[DoctorCheck] = field(default_factory=list)
     platform_label: str = ""
+    self_integrity: SelfIntegrityReport | None = None
 
     @property
     def ok(self) -> bool:
@@ -66,18 +68,37 @@ def _check_import(module: str) -> DoctorCheck:
     return DoctorCheck(module, True, "imports cleanly")
 
 
-def run_doctor(root: str | Path = ".") -> DoctorReport:
+def run_doctor(
+    root: str | Path = ".",
+    *,
+    verify_self: bool = False,
+    strict_self: bool = False,
+) -> DoctorReport:
     """Inspect the runtime and report every capability that a scan needs.
 
     Parameters:
         root: Project directory used for the write access check.
+        verify_self: Also execute the isolated ``python -I -S`` self-probe.
+        strict_self: Require a verified sealed self-manifest even in a checkout.
 
     Returns:
-        DoctorReport with one row per capability.
+        DoctorReport with one row per capability including ``self_integrity``.
     """
 
     info = detect_platform()
     report = DoctorReport(platform_label=f"{info.os_label} / {info.python_label}")
+    self_report = verify_self_integrity(
+        strict=strict_self,
+        run_isolated_probe=verify_self,
+    )
+    report.self_integrity = self_report
+    if self_report.ok:
+        probe_tag = " + isolated -I -S probe" if self_report.isolated_probe_ran else ""
+        self_detail = f"{self_report.verdict} ({self_report.manifest_mode}{probe_tag})"
+    else:
+        failure_summary = "; ".join(self_report.failures) if self_report.failures else self_report.manifest_mode
+        self_detail = f"{self_report.verdict}: {failure_summary}"
+    report.checks.append(DoctorCheck("self_integrity", self_report.ok, self_detail))
     report.checks.append(DoctorCheck("python", sys.version_info >= (3, 12), info.python_version))
     report.checks.append(DoctorCheck("platform_probe", True, info.os_label))
     try:

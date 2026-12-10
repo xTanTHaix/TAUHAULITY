@@ -22,6 +22,12 @@ from tauhaulity import __version__
 from tauhaulity.core.contracts import ScanOptions
 from tauhaulity.core.policy import Policy, PolicyError, policy_path
 from tauhaulity.engine import ScanError, run_scan, summarize
+from tauhaulity.self_guard import (
+    EXIT_SELF_COMPROMISED,
+    SelfIntegrityError,
+    SelfIntegrityReport,
+    VERDICT_SELF_COMPROMISED,
+)
 
 EXIT_OK = 0
 EXIT_AT_RISK = 1
@@ -29,7 +35,12 @@ EXIT_CRITICAL = 2
 EXIT_USAGE = 3
 EXIT_UNAVAILABLE = 4
 
-_VERDICT_EXIT = {"SAFE": EXIT_OK, "AT_RISK": EXIT_AT_RISK, "CRITICAL": EXIT_CRITICAL}
+_VERDICT_EXIT = {
+    "SAFE": EXIT_OK,
+    "AT_RISK": EXIT_AT_RISK,
+    "CRITICAL": EXIT_CRITICAL,
+    VERDICT_SELF_COMPROMISED: EXIT_SELF_COMPROMISED,
+}
 
 
 def invocation_prefix() -> str:
@@ -81,6 +92,11 @@ def build_parser() -> argparse.ArgumentParser:
     audit.add_argument("--deep", action="store_true", help="enable expensive checks")
     audit.add_argument("--no-repro", action="store_true", help="skip reproduction script synthesis")
     audit.add_argument("--json", action="store_true", help="print a machine readable summary")
+    audit.add_argument(
+        "--strict-self",
+        action="store_true",
+        help="require a sealed self-manifest even in a source checkout",
+    )
 
     undo = subparsers.add_parser("undo", help="list or restore files captured by the undo net")
     undo.add_argument("--root", default=".")
@@ -117,6 +133,16 @@ def build_parser() -> argparse.ArgumentParser:
     doctor = subparsers.add_parser("doctor", help="self diagnostic of the local engine")
     doctor.add_argument("--root", default=".")
     doctor.add_argument("--json", action="store_true")
+    doctor.add_argument(
+        "--verify-self",
+        action="store_true",
+        help="run full self-integrity verification including isolated python -I -S probe",
+    )
+    doctor.add_argument(
+        "--strict",
+        action="store_true",
+        help="require a verified sealed self-manifest (fail closed if unsealed)",
+    )
 
     diff = subparsers.add_parser("diff", help="compare two JSON dossiers")
     diff.add_argument("old")
@@ -274,7 +300,12 @@ def command_audit(args: argparse.Namespace) -> int:
         generate_repro=not bool(args.no_repro),
     )
     try:
-        result = run_scan(args.target, options=options, out_dir=args.out)
+        result = run_scan(
+            args.target,
+            options=options,
+            out_dir=args.out,
+            strict_self=bool(getattr(args, "strict_self", False)),
+        )
     except ScanError as exc:
         return _error(str(exc))
     if args.json:
@@ -548,25 +579,66 @@ def command_apply(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _emit_self_compromised(report: SelfIntegrityReport, *, as_json: bool) -> int:
+    """Render a fail-closed ``SELF_COMPROMISED`` tamper report and return exit code 5."""
+
+    if as_json:
+        payload: dict[str, object] = {
+            **report.to_dict(),
+            "verdict": VERDICT_SELF_COMPROMISED,
+            "exit_code": EXIT_SELF_COMPROMISED,
+        }
+        print(json.dumps(payload, indent=2, ensure_ascii=True))
+    else:
+        print("=" * 72, file=sys.stderr)
+        print("TAUHAULITY SELF_COMPROMISED - EXECUTION ABORTED (FAIL-CLOSED)", file=sys.stderr)
+        print(f"manifest_mode : {report.manifest_mode}", file=sys.stderr)
+        if report.manifest_digest:
+            print(f"manifest_sha  : {report.manifest_digest}", file=sys.stderr)
+        for name, passed, detail in report.checks:
+            marker = "PASS" if passed else "FAIL"
+            print(f"  [{marker}] {name:<20} {detail}", file=sys.stderr)
+        for failure in report.failures:
+            print(f"  TAMPER: {failure}", file=sys.stderr)
+        print("=" * 72, file=sys.stderr)
+    return EXIT_SELF_COMPROMISED
+
+
 def command_doctor(args: argparse.Namespace) -> int:
     """Run the self diagnostic and print the capability table."""
 
     from tauhaulity.doctor import run_doctor
 
-    report = run_doctor(args.root)
+    report = run_doctor(
+        args.root,
+        verify_self=bool(getattr(args, "verify_self", False)),
+        strict_self=bool(getattr(args, "strict", False)),
+    )
+    compromised = (
+        report.self_integrity is not None
+        and report.self_integrity.verdict == VERDICT_SELF_COMPROMISED
+    )
     if args.json:
-        print(
-            json.dumps(
-                {
-                    "platform": report.platform_label,
-                    "ok": report.ok,
-                    "checks": [{"name": c.name, "ok": c.ok, "detail": c.detail} for c in report.checks],
-                },
-                indent=2,
-            )
-        )
+        payload: dict[str, object] = {
+            "platform": report.platform_label,
+            "ok": report.ok,
+            "checks": [{"name": c.name, "ok": c.ok, "detail": c.detail} for c in report.checks],
+        }
+        if report.self_integrity is not None:
+            payload["self_integrity"] = report.self_integrity.to_dict()
+            if compromised:
+                payload["verdict"] = VERDICT_SELF_COMPROMISED
+                payload["exit_code"] = EXIT_SELF_COMPROMISED
+        print(json.dumps(payload, indent=2))
     else:
         print(report.render())
+        if compromised and report.self_integrity is not None:
+            print(
+                "tauhaulity: SELF_COMPROMISED detected; refusing to report healthy",
+                file=sys.stderr,
+            )
+    if compromised:
+        return EXIT_SELF_COMPROMISED
     return EXIT_OK if report.ok else EXIT_AT_RISK
 
 
@@ -652,6 +724,16 @@ def command_setup(args: argparse.Namespace) -> int:
     for check in report.checks:
         marker = "PASS" if check.ok else "FAIL"
         print(f"  [{marker}] {check.name:<22} {check.detail}")
+    compromised = (
+        report.self_integrity is not None
+        and report.self_integrity.verdict == VERDICT_SELF_COMPROMISED
+    )
+    if compromised:
+        print(
+            "setup stopped: SELF_COMPROMISED detected; refusing to continue (fail-closed)",
+            file=sys.stderr,
+        )
+        return EXIT_SELF_COMPROMISED
     if not report.ok:
         print("setup stopped: fix the failing capabilities above first", file=sys.stderr)
         return EXIT_AT_RISK
@@ -1036,9 +1118,11 @@ def command_ci(args: argparse.Namespace) -> int:
                 "pillars": [finding.pillar for finding in failing][:6],
             }
         )
+    except SelfIntegrityError:
+        raise
     except Exception as exc:
         gates.append({"gate": "scan", "status": "error", "detail": f"{type(exc).__name__}: {exc}"})
-        worst = max(worst, EXIT_ERROR)
+        worst = max(worst, EXIT_USAGE)
 
     if not args.no_deps:
         try:
@@ -1532,7 +1616,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     Returns:
         Process exit code: zero safe, one at risk, two critical, three usage
-        error, four unavailable dependency.
+        error, four unavailable dependency, five self-integrity compromised.
     """
 
     raw = list(sys.argv[1:] if argv is None else argv)
@@ -1546,6 +1630,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return EXIT_USAGE
     try:
         return handler(args)
+    except SelfIntegrityError as exc:
+        return _emit_self_compromised(exc.report, as_json=bool(getattr(args, "json", False)))
     except ImportError as exc:
         print(f"tauhaulity: {args.command} is unavailable in this build: {exc}", file=sys.stderr)
         return EXIT_UNAVAILABLE

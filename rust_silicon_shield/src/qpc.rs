@@ -12,13 +12,23 @@
 //! seqlock timeouts that consume it, which is worse than falling back to
 //! `std::time::Instant`, which is at least monotonic within the process.
 
+#[cfg(not(miri))]
 use std::time::Instant;
 
 /// Lazily initialised process start reference used by the software fallback.
+#[cfg(not(miri))]
 fn software_counter() -> u64 {
     use std::sync::OnceLock;
     static START: OnceLock<Instant> = OnceLock::new();
     START.get_or_init(Instant::now).elapsed().as_nanos() as u64
+}
+
+/// Return a deterministic monotonically increasing counter under Miri (starting at 1).
+#[cfg(miri)]
+pub fn counter() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static MIRI_COUNTER: AtomicU64 = AtomicU64::new(1);
+    MIRI_COUNTER.fetch_add(1, Ordering::Relaxed)
 }
 
 /// Return a monotonically non-decreasing counter value.
@@ -26,7 +36,7 @@ fn software_counter() -> u64 {
 /// The unit is platform specific (QPC ticks on Windows, nanoseconds on Linux),
 /// so callers must only ever compare two values from the same process, never
 /// interpret an absolute value or mix values across processes.
-#[cfg(windows)]
+#[cfg(all(windows, not(miri)))]
 pub fn counter() -> u64 {
     // QueryPerformanceCounter is the only Windows API that is guaranteed
     // monotonic and synchronised across processors; GetTickCount has a coarse
@@ -46,7 +56,7 @@ pub fn counter() -> u64 {
 }
 
 /// Return a monotonically non-decreasing counter value in nanoseconds.
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(miri)))]
 pub fn counter() -> u64 {
     #[cfg(target_os = "linux")]
     {
@@ -86,8 +96,13 @@ mod tests {
 
     #[test]
     fn counter_never_goes_backwards() {
+        #[cfg(miri)]
+        const ITERATIONS: usize = 64;
+        #[cfg(not(miri))]
+        const ITERATIONS: usize = 10_000;
+
         let mut previous = counter();
-        for _ in 0..10_000 {
+        for _ in 0..ITERATIONS {
             let current = counter();
             assert!(
                 current >= previous,

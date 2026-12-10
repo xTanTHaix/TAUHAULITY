@@ -1,0 +1,60 @@
+name: Rust Memory Sanitizers
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sanitizers-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  miri:
+    name: Rust Miri (strict provenance)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust nightly with Miri
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          toolchain: nightly
+          components: miri, rust-src
+
+      - name: Run cargo miri test
+        working-directory: rust_silicon_shield
+        env:
+          MIRIFLAGS: "-Zmiri-strict-provenance"
+        run: cargo +nightly miri test
+
+  asan:
+    name: Rust AddressSanitizer
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust nightly with rust-src
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          toolchain: nightly
+          components: rust-src
+
+      - name: Run cargo test under AddressSanitizer
+        working-directory: rust_silicon_shield
+        run: RUSTFLAGS="-Z sanitizer=address" cargo +nightly test -Z build-std --target x86_64-unknown-linux-gnu --lib --bins --tests

@@ -3,9 +3,6 @@ name: Release Provenance and Assets
 on:
   release:
     types: [published]
-  push:
-    tags:
-      - "v*"
   workflow_dispatch:
     inputs:
       release_tag:
@@ -45,9 +42,10 @@ jobs:
       - name: Install pytest
         run: python -m pip install --upgrade pip pytest
 
-      - name: Build release artifacts
+      - name: Build release artifacts and CycloneDX SBOM
         run: |
           python scripts/build_release.py
+          test -f dist/sbom.cdx.json
           python -m pytest tests/test_release_artifacts.py --no-header
           cat dist/SHA256SUMS
 
@@ -59,6 +57,14 @@ jobs:
             dist/tauhaulity-*.whl
             dist/tauhaulity.pyz
             dist/SHA256SUMS
+
+      - name: Attest CycloneDX 1.5 SBOM (Sigstore)
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-path: |
+            dist/tauhaulity-*.whl
+            dist/tauhaulity.pyz
+          sbom-path: dist/sbom.cdx.json
 
       - name: Copy SLSA in-toto provenance bundle for release assets
         env:
@@ -75,6 +81,7 @@ jobs:
           path: |
             dist/tauhaulity-*.whl
             dist/tauhaulity.pyz
+            dist/sbom.cdx.json
             dist/SHA256SUMS
             dist/tauhaulity.intoto.jsonl
           retention-days: 30
@@ -82,17 +89,12 @@ jobs:
       - name: Resolve target release tag
         id: resolve_tag
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          REF_TYPE: ${{ github.ref_type }}
-          REF_NAME: ${{ github.ref_name }}
           RELEASE_TAG_EVENT: ${{ github.event.release.tag_name }}
           INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           TAG=""
           if [ -n "${RELEASE_TAG_EVENT}" ]; then
             TAG="${RELEASE_TAG_EVENT}"
-          elif [ "${EVENT_NAME}" = "push" ] && [ "${REF_TYPE}" = "tag" ]; then
-            TAG="${REF_NAME}"
           elif [ -n "${INPUT_RELEASE_TAG}" ]; then
             TAG="${INPUT_RELEASE_TAG}"
           fi
@@ -118,4 +120,4 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           TARGET_TAG: ${{ needs.build-and-attest.outputs.release_tag }}
         run: |
-          gh release upload "${TARGET_TAG}" dist/*.whl dist/tauhaulity.pyz dist/SHA256SUMS dist/*.intoto.jsonl --repo "${GITHUB_REPOSITORY}" --clobber
+          gh release upload "${TARGET_TAG}" dist/*.whl dist/tauhaulity.pyz dist/sbom.cdx.json dist/SHA256SUMS dist/*.intoto.jsonl --repo "${GITHUB_REPOSITORY}" --clobber

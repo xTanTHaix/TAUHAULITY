@@ -18,6 +18,8 @@ jobs:
   test:
     name: ${{ matrix.os }} / Python ${{ matrix.python-version }}
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -25,12 +27,12 @@ jobs:
         python-version: ["3.12", "3.13", "3.14", "3.15"]
     steps:
       - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v6
         with:
           python-version: ${{ matrix.python-version }}
 
@@ -38,7 +40,7 @@ jobs:
         run: python -m pip install --upgrade pip pytest
 
       - name: Zero-third-party isolated import check
-        run: python -S -c "import tauhaulity, tauhaulity.bridge, tauhaulity.defense, tauhaulity.mcp"
+        run: python -S -c "import tauhaulity, tauhaulity.bridge, tauhaulity.defense, tauhaulity.mcp, tauhaulity.self_guard, tauhaulity.circuit, tauhaulity.br"
 
       - name: Default suite
         run: python -m pytest --no-header
@@ -57,16 +59,53 @@ jobs:
         if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.13'
         run: python scripts/make_demo.py --check
 
+  reproducible-build:
+    name: Reproducible release build (bit-for-bit)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v6
+        with:
+          python-version: "3.13"
+
+      - name: Build twice and assert byte-for-bit identity
+        run: |
+          rm -rf /tmp/build1 /tmp/build2
+          python scripts/build_release.py --out /tmp/build1
+          sleep 2
+          python scripts/build_release.py --out /tmp/build2
+          whl1="$(ls /tmp/build1/tauhaulity-*.whl)"
+          whl2="$(ls /tmp/build2/tauhaulity-*.whl)"
+          test "$(basename "${whl1}")" = "$(basename "${whl2}")"
+          for pair in "${whl1}:${whl2}" "/tmp/build1/tauhaulity.pyz:/tmp/build2/tauhaulity.pyz" "/tmp/build1/sbom.cdx.json:/tmp/build2/sbom.cdx.json"; do
+            f1="${pair%%:*}"
+            f2="${pair##*:}"
+            h1="$(sha256sum "${f1}" | awk '{print $1}')"
+            h2="$(sha256sum "${f2}" | awk '{print $1}')"
+            echo "$(basename "${f1}"): ${h1} vs ${h2}"
+            test "${h1}" = "${h2}"
+            cmp -s "${f1}" "${f2}"
+          done
+
   rust:
     name: Rust crate (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
     steps:
       - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 

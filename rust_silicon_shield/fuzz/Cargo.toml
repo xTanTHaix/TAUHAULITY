@@ -1,0 +1,35 @@
+[package]
+name = "tauhaulity_silicon_shield-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+tauhaulity_silicon_shield = { path = ".." }
+
+[[bin]]
+name = "fuzz_circuit_framing"
+path = "fuzz_targets/fuzz_circuit_framing.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_crypto_primitives"
+path = "fuzz_targets/fuzz_crypto_primitives.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_ffi_abi"
+path = "fuzz_targets/fuzz_ffi_abi.rs"
+test = false
+doc = false
+bench = false

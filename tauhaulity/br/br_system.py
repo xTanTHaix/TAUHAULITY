@@ -43,6 +43,7 @@ from tauhaulity.defense.it_mac import (
     OneTimeKeyMaterial,
     WegmanCarterMac,
 )
+from tauhaulity.self_guard import enforce_self_integrity
 
 logger = logging.getLogger(__name__)
 
@@ -589,7 +590,12 @@ class KeyManager:
 
             record = self.keys[self.current_key]
             expires = record["expires"]
-            if expires is not None and time.time() >= expires:
+            if (
+                isinstance(expires, (int, float))
+                and not isinstance(expires, bool)
+                and math.isfinite(float(expires))
+                and time.time() >= float(expires)
+            ):
                 return self.rotate_key()
             return self._public_snapshot(record)
 
@@ -651,7 +657,12 @@ class KeyManager:
             return self.current_key
         record = self.keys[self.current_key]
         expires = record["expires"]
-        if expires is not None and time.time() >= expires:
+        if (
+            isinstance(expires, (int, float))
+            and not isinstance(expires, bool)
+            and math.isfinite(float(expires))
+            and time.time() >= float(expires)
+        ):
             rotated = self.rotate_key()
             return str(rotated["key_id"])
         return self.current_key
@@ -1245,6 +1256,7 @@ class CyberDefenseBridge:
 
     def start_monitoring(self, interval: float = 60.0) -> dict[str, Any]:
         """Start the background daemon monitoring thread."""
+        enforce_self_integrity(lightweight=True)
         if not isinstance(interval, (int, float)) or isinstance(interval, bool):
             raise TypeError("interval must be a positive finite float")
         interval_val = float(interval)
@@ -1311,6 +1323,7 @@ class CyberDefenseBridge:
 
     def get_status_report(self) -> dict[str, Any]:
         """Return a comprehensive thread-safe system status report."""
+        enforce_self_integrity(lightweight=True)
         current_time = time.time()
         current_key = self.key_manager.get_current_key()
         traffic_stats = self.traffic_analyzer.get_statistics()
@@ -1366,6 +1379,7 @@ class CyberDefenseBridge:
         data: dict[str, Any],
     ) -> dict[str, Any]:
         """Process an alert, update traffic stats, emit event, and rotate on critical."""
+        enforce_self_integrity(lightweight=True)
         if not isinstance(severity, str) or not severity.strip():
             raise ValueError("severity must be a non-empty string")
         if not isinstance(source, str) or not source.strip():
@@ -1411,6 +1425,7 @@ class CyberDefenseBridge:
         it_key: OneTimeKeyMaterial | None = None,
     ) -> dict[str, Any]:
         """Authenticate ``payload`` with a single-use Wegman-Carter GF(2^128) MAC."""
+        enforce_self_integrity(lightweight=True)
         if isinstance(payload, str):
             raw_payload = payload.encode("utf-8")
         elif isinstance(payload, bytes):
@@ -1451,6 +1466,7 @@ class CyberDefenseBridge:
         aad: bytes = b"",
     ) -> bool:
         """Verify a tag produced by ``authenticate_message`` in constant time."""
+        enforce_self_integrity(lightweight=True)
         if isinstance(payload, str):
             raw_payload = payload.encode("utf-8")
         elif isinstance(payload, bytes):
@@ -1474,18 +1490,24 @@ class CyberDefenseBridge:
 
     def get_recommendations(self) -> list[dict[str, Any]]:
         """Generate deterministic security recommendations from live bridge state."""
+        enforce_self_integrity(lightweight=True)
         recommendations: list[dict[str, Any]] = []
 
         current_key = self.key_manager.get_current_key()
         expires = current_key.get("expires")
-        if isinstance(expires, (int, float)) and time.time() > expires - (7.0 * 86_400.0):
+        if (
+            isinstance(expires, (int, float))
+            and not isinstance(expires, bool)
+            and math.isfinite(float(expires))
+            and time.time() > float(expires) - (7.0 * 86_400.0)
+        ):
             recommendations.append(
                 {
                     "priority": "high",
                     "category": "key_management",
                     "message": (
                         "Current key expires soon ("
-                        f"{datetime.fromtimestamp(expires, tz=UTC).isoformat()})"
+                        f"{datetime.fromtimestamp(float(expires), tz=UTC).isoformat()})"
                     ),
                     "action": "rotate_key",
                 }
@@ -1535,6 +1557,7 @@ class CyberDefenseBridge:
 
 def create_bridge() -> CyberDefenseBridge:
     """Create and configure a new ``CyberDefenseBridge`` instance."""
+    enforce_self_integrity(lightweight=True)
     bridge = CyberDefenseBridge()
     bridge.key_manager.generate_key("hybrid")
     bridge.uncertainty_monitor.measure_hardness("factoring")

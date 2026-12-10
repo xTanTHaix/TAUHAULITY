@@ -14,7 +14,7 @@
 
 <p align="center"><a href="https://osv.dev"><img alt="OSV" src="https://img.shields.io/badge/dependency%20advisories-OSV-4285F4?style=flat-square&logo=google&logoColor=white"></a> <a href="https://github.com/ossf/malicious-packages"><img alt="OpenSSF malicious packages" src="https://img.shields.io/badge/threat%20feed-OpenSSF%20malicious--packages-2ea44f?style=flat-square&logo=openssf&logoColor=white"></a> <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog"><img alt="CISA KEV" src="https://img.shields.io/badge/threat%20intel-CISA%20KEV%202026.11.06-1f6feb?style=flat-square"></a> <a href="#how-much-protection-does-this-actually-give"><img alt="Measured detection and prevention" src="https://img.shields.io/badge/measured-26%20attack%20scenarios-ffd166?style=flat-square"></a> <img alt="Offline" src="https://img.shields.io/badge/network-optional%20by%20design-2ea44f?style=flat-square"> <img alt="Telemetry" src="https://img.shields.io/badge/telemetry-none-2ea44f?style=flat-square"> <img alt="MITRE ATT&CK" src="https://img.shields.io/badge/framework-MITRE%20ATT%26CK%20%2B%20OWASP%20Top%2010-8b949e?style=flat-square"></p>
 
-<p align="center"><a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/ci.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/codeql.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/osv.yml"><img alt="OSV Scanner" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/osv.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/security.yml"><img alt="Security lint" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/security.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/scorecard.yml"><img alt="OpenSSF Scorecard Workflow" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/scorecard.yml/badge.svg?branch=main"></a> <a href="https://www.bestpractices.dev/projects/17882"><img alt="OpenSSF Best Practices" src="https://www.bestpractices.dev/projects/17882/badge"></a> <a href="https://scorecard.dev/viewer/?uri=github.com/xTanTHaix/TAUHAULITY"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/xTanTHaix/TAUHAULITY/badge?style=flat-square"></a> <a href="SECURITY.md"><img alt="Security Policy" src="https://img.shields.io/badge/SECURITY.md-PVDP%20Enabled-2ea44f?style=flat-square"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/attestations"><img alt="SLSA Provenance" src="https://img.shields.io/badge/provenance-SLSA%20%2B%20Sigstore-1f6feb?style=flat-square"></a></p>
+<p align="center"><a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/ci.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/codeql.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/osv.yml"><img alt="OSV Scanner" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/osv.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/security.yml"><img alt="Security lint" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/security.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/cflite.yml"><img alt="ClusterFuzzLite" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/cflite.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/sanitizers.yml"><img alt="Rust Sanitizers" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/sanitizers.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/scorecard.yml"><img alt="OpenSSF Scorecard Workflow" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/scorecard.yml/badge.svg?branch=main"></a> <a href="https://www.bestpractices.dev/projects/17882"><img alt="OpenSSF Best Practices" src="https://www.bestpractices.dev/projects/17882/badge"></a> <a href="https://scorecard.dev/viewer/?uri=github.com/xTanTHaix/TAUHAULITY"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/xTanTHaix/TAUHAULITY/badge?style=flat-square"></a> <a href="SECURITY.md"><img alt="Security Policy" src="https://img.shields.io/badge/SECURITY.md-PVDP%20Enabled-2ea44f?style=flat-square"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/attestations"><img alt="SLSA Provenance" src="https://img.shields.io/badge/provenance-SLSA%20%2B%20SBOM-1f6feb?style=flat-square"></a></p>
 
 <p align="center">
   <sub>Zero third-party runtime dependencies · English-only output · Windows Native + WSL2 Ubuntu/Debian · CPython 3.12 to 3.15 including the free-threaded builds · optional Rust silicon core with a transparent ctypes / pure-Python fallback</sub>
@@ -66,25 +66,25 @@ python dist/tauhaulity.pyz setup .
 python dist/tauhaulity.pyz
 ```
 
-The zipapp is a single 500 KB file built from this package; it runs on any CPython 3.12+ without a virtual environment, a package manager or network access.
+The zipapp is a single ~558 KB self-sealed file built from this package; it runs on any CPython 3.12+ without a virtual environment, a package manager or network access.
 
 ### Route B: install the built wheel
 
-The repository ships its release artifacts in `dist/`, built without a build backend so a release needs nothing but a CPython interpreter:
+The repository ships its bit-for-bit reproducible release artifacts in `dist/`, built without a build backend so a release needs nothing but a CPython interpreter:
 
 ```console
-python scripts/build_release.py              # rebuilds wheel + zipapp + SHA256SUMS
-python -m pip install dist/tauhaulity-0.6.0a1-py3-none-any.whl
+python scripts/build_release.py              # rebuilds wheel + zipapp + sbom.cdx.json + SHA256SUMS
+python -m pip install dist/tauhaulity-0.6.0a2-py3-none-any.whl
 tauhaulity setup .
 tauhaulity
 ```
 
 ```console
 # an isolated install, if you prefer one:
-pipx install dist/tauhaulity-0.6.0a1-py3-none-any.whl
+pipx install dist/tauhaulity-0.6.0a2-py3-none-any.whl
 ```
 
-`dist/SHA256SUMS` covers both artifacts, and `tests/test_release_artifacts.py` re-verifies every PEP 427 RECORD digest, the console entry point and an end-to-end zipapp scan on each run.
+`dist/SHA256SUMS` covers the wheel, zipapp and CycloneDX 1.5 SBOM (`dist/sbom.cdx.json`), and `tests/test_release_artifacts.py` re-verifies bit-for-bit reproducibility, every PEP 427 RECORD digest, the embedded `self_guard` manifest, `doctor --verify-self --strict`, and an end-to-end zipapp scan on each run.
 
 ### Route C: run from the checkout
 
@@ -224,6 +224,8 @@ What setup deliberately does **not** do:
 
 </details>
 
+---
+
 <a id="daily-workflows"></a>
 <details><summary>🔁 <strong>Daily workflows</strong> - copy-paste recipes for each tool</summary>
 
@@ -338,6 +340,8 @@ python -m pytest tests/test_runtime_corpus.py -o addopts= -q
 
 </details>
 
+---
+
 <details><summary>🔍 <strong>What each detector really is</strong> - mechanism and honest boundary per detector</summary>
 
 ### What each detector really is
@@ -358,6 +362,8 @@ python -m pytest tests/test_runtime_corpus.py -o addopts= -q
 `tauhaulity baseline` accepts the current findings, including history findings, so a repository with a known legacy leak can still produce a clean signal without hiding anything new.
 </details>
 
+---
+
 <details><summary>🛰️ <strong>Runtime protection added in 0.2.0</strong> - four capabilities that act on live behaviour</summary>
 
 Beyond the posture pillars, four capabilities now act on live behaviour.
@@ -377,6 +383,8 @@ Safety rails on the new surface:
 - Suppression refuses an empty reason, and the dossier always states that N findings were suppressed and why the first one was accepted.
 
 </details>
+
+---
 
 <a id="the-scorecard"></a>
 <details><summary>📊 <strong>The scorecard</strong> - score out of 100, letter grade, aggregate risk and deduction ledger</summary>
@@ -404,6 +412,8 @@ tauhaulity audit . --export md       # SEC 0 renders the same numbers as a table
 ```
 
 </details>
+
+---
 
 <a id="does-it-survive-real-use"></a>
 <details><summary>🧪 <strong>Does it survive real use</strong> - one hundred scripted command journeys, exit code and output checked</summary>
@@ -434,6 +444,8 @@ This corpus found three real product defects on its first run: a stale flag in t
 
 </details>
 
+---
+
 <details><summary>🗺️ <strong>Framework mapping and hardening actions</strong> - MITRE ATT&CK and OWASP mapping plus the hardening list</summary>
 
 Two sections close the dossier, both derived from the evidence rather than from a static checklist.
@@ -455,6 +467,8 @@ Two sections close the dossier, both derived from the evidence rather than from 
 The module docstring is explicit that this is a translation layer: mapping an observation to T1552.001 does not attest that a control is implemented or tested. Where a pillar has no honest mapping, the row is omitted rather than padded.
 
 </details>
+
+---
 
 <a id="containment-running-untrusted-code-under-enforcement"></a>
 <details><summary>🧱 <strong>Containment: running untrusted code under enforcement</strong> - what the shield allows, what it refuses and how to reverse a file decision</summary>
@@ -500,6 +514,8 @@ tauhaulity quarantine purge --id <item>            # explicit deletion only, nev
 
 </details>
 
+---
+
 <details><summary>🧬 <strong>Threat-informed design: what this version was built against</strong> - the primary sources behind the 0.3.0 work</summary>
 
 The 0.3.0 work was driven by primary sources rather than by a feature list.
@@ -523,6 +539,8 @@ The coverage of this mapping is measured, not asserted: `scripts/threat_feed_che
 
 </details>
 
+---
+
 <a id="dependency-advisories-from-osv"></a>
 <details><summary>📦 <strong>Dependency advisories from OSV</strong> - known CVEs in the versions you actually ship, with an offline cache</summary>
 
@@ -545,6 +563,8 @@ tauhaulity vulns . --online --enrich --json
 The dependency *audit* for typosquats, unpinned ranges and direct URLs is local and needs no network at all; see the supply-chain row in the pillar table.
 
 </details>
+
+---
 
 <a id="how-much-protection-does-this-actually-give"></a>
 <details><summary>⚔️ <strong>How much protection does this actually give?</strong> - Measured detection versus prevention, one row per scenario</summary>
@@ -601,6 +621,8 @@ So it is a strong detector with a narrow containment layer. It works best on cre
 
 </details>
 
+---
+
 <a id="threat-coverage-what-this-stops-and-what-it-does-not"></a>
 <details><summary>📐 <strong>Threat coverage: what this stops and what it does not</strong> - one row per threat class, including the classes it cannot cover</summary>
 
@@ -627,6 +649,8 @@ Its scope is narrower than an EDR and its evidence is deeper than a linter's: it
 
 </details>
 
+---
+
 <a id="the-12-pillars"></a>
 <details><summary>🏛️ <strong>The 12 pillars</strong> - What each pillar looks at, and what it does not</summary>
 
@@ -645,9 +669,9 @@ Its scope is narrower than an EDR and its evidence is deeper than a linter's: it
 | 11 | GIT-DOSSIER-SENTINEL: secrets | 18 credential families in the tree and in git history, revocation hints, hook state, baseline suppression, HMAC stamp | SECURE · LEAK_DETECTED · WARNING |
 | 12 | AUTO-REPRO-GEN: reproduction | Standalone `repro_slot_NN.py` scripts for risky findings, delta-minimized replay cases | GENERATED · IDLE · WARNING |
 
----
-
 </details>
+
+---
 
 <a id="enforced-vs-reported"></a>
 <details><summary>⚖️ <strong>Enforced vs reported</strong> - Which claims are enforced by code, and which are advisory</summary>
@@ -685,9 +709,9 @@ Its scope is narrower than an EDR and its evidence is deeper than a linter's: it
 | Backup tampering observer | Implemented: `watch` arms the audit observer and pillar 8 escalates on the recorded command; the restore point probe is read only and reports "could not observe" rather than guessing |
 | Canary farm | Implemented: deterministic and idempotent deployment with a digest verified manifest; a file it did not create is never overwritten |
 
----
-
 </details>
+
+---
 
 <a id="dossiers-and-verification"></a>
 <details><summary>🔏 <strong>Dossiers and verification</strong> - Signed report formats, key sources and strict tamper checks</summary>
@@ -714,9 +738,9 @@ INTEGRITY: sha256=<hex over every preceding byte> hmac=<hex with the resolved ke
 
 Verification semantics are deliberately strict: a CRLF conversion, a BOM, a missing trailer, a malformed trailer or a single flipped byte all report INVALID with an exact English reason. JSON verification rebuilds the canonical payload from the document, so a modified pillar status or timestamp is detected.
 
----
-
 </details>
+
+---
 
 <a id="policy-and-the-sign-off-form"></a>
 <details><summary>📋 <strong>Policy and the sign-off form</strong> - Declarative settings driven from dossier checkboxes</summary>
@@ -735,9 +759,9 @@ Every dossier ends with a machine-readable form. Edit it, run `tauhaulity apply 
 
 The parser raises `FormError` with the line number instead of silently ignoring a key it cannot read.
 
----
-
 </details>
+
+---
 
 <a id="architecture"></a>
 <details><summary>🏗️ <strong>Architecture</strong> - Module layout, scan flow, core primitives, adding a pillar</summary>
@@ -813,9 +837,9 @@ flowchart TD
 
 Drop `p13_your_name.py` into tauhaulity/pillars exposing `SPEC = SPEC_BY_KEY["your_key"]` and `probe(ctx)`. The registry discovers it by filename (also inside the zipapp), the context validates the status token and risk range, and the dossier renders it automatically.
 
----
-
 </details>
+
+---
 
 <a id="native-engine-tiers"></a>
 <details><summary>🦀 <strong>Native engine tiers</strong> - rust, ctypes, python and how to build the native tier</summary>
@@ -863,6 +887,8 @@ Build artifacts are not shipped: a clean checkout starts on the ctypes tier and 
 
 </details>
 
+---
+
 <details><summary>💻 <strong>Supported operating systems</strong> - Windows and Linux families verified end to end</summary>
 
 Two operating system families, both verified end to end. The matrix below is what was executed, not what is theoretically supported.
@@ -877,6 +903,8 @@ Two operating system families, both verified end to end. The matrix below is wha
 macOS is not supported and is not claimed: the platform probe would classify it as `darwin` and every pillar would fall back to its honest "could not observe" path.
 
 </details>
+
+---
 
 <a id="verified-test-matrix"></a>
 <details><summary>✅ <strong>Verified test matrix</strong> - Interpreter, platform and suite results</summary>
@@ -905,9 +933,9 @@ Reproduce:
 python tests/run_all_platforms.py --include-wsl --json
 ```
 
----
-
 </details>
+
+---
 
 <a id="benchmarks"></a>
 <details><summary>⏱️ <strong>Benchmarks</strong> - reproducible latency and throughput numbers (rust vs ctypes)</summary>
@@ -931,6 +959,8 @@ The native tier earns its place on the entropy path, about 170 times faster, whi
 
 </details>
 
+---
+
 <a id="limitations"></a>
 <details><summary>🚧 <strong>Limitations: Platform and packaging</strong> - OS, Python version, free-threaded and artifact boundaries</summary>
 
@@ -945,6 +975,8 @@ Every item below is a boundary of this version. Where the limit cannot be fixed 
 | Release provenance and signing | Release artifacts carry GitHub SLSA Build Provenance attestations (Sigstore) + SHA256SUMS (`gh attestation verify`); commercial Authenticode/notarization and PyPI publication are not shipped |
 
 </details>
+
+---
 
 <a id="detection-boundaries"></a>
 <details><summary>🔭 <strong>Detection boundaries</strong> - What the detectors cannot see, and why</summary>
@@ -970,6 +1002,8 @@ Every item below is a boundary of this version. Where the limit cannot be fixed 
 
 </details>
 
+---
+
 <a id="operational"></a>
 <details><summary>⚙️ <strong>Operational</strong> - Limits that come from the deployment rather than the code</summary>
 
@@ -985,6 +1019,7 @@ Every item below is a boundary of this version. Where the limit cannot be fixed 
 
 </details>
 
+---
 
 <a id="development"></a>
 <details><summary>🧰 <strong>Development</strong> - Repository layout, running the suites, rebuilding assets and releases</summary>
@@ -997,7 +1032,7 @@ Every item below is a boundary of this version. Where the limit cannot be fixed 
 | Test suite | 25,409 lines across 86 files (78 test modules, plus conftest, the matrix runner and the corpora) |
 | Generator and hook scripts | 4,874 lines across 10 files (demo assets, security assessment, threat-feed check, false-positive probe, hook dispatcher, release builders) |
 | Generated assets | 4 generated files in `docs/` (the session SVG, the scorecard and architecture diagrams and the demo source transcript), rewritten by one command; the hero illustration, circuit specs and cached threat-feed sample are checked in as-is |
-| Repository | `dist/` (0.6.0a1 wheel, zipapp, SHA256SUMS) and `docs/` are reproducible |
+| Repository | `dist/` (0.6.0a2 wheel, zipapp, sbom.cdx.json, SHA256SUMS) and `docs/` are bit-for-bit reproducible |
 | Rust crate | 1,265 lines across 8 files, zero external crates |
 | Build and matrix scripts | 517 lines across 3 files (release builder, zipapp builder, matrix runner) |
 
@@ -1103,20 +1138,21 @@ The generator records a real session, normalises the parts that change between r
 ### Rebuild the release artifacts
 
 ```console
-python scripts/build_release.py            # wheel + zipapp + SHA256SUMS
-python dist/tauhaulity.pyz doctor
+python scripts/build_release.py            # wheel + zipapp + sbom.cdx.json + SHA256SUMS
+python dist/tauhaulity.pyz doctor --verify-self --strict
 python -m pytest tests/test_release_artifacts.py
 ```
 
 | Artifact | Size | Purpose |
 |---|---|---|
-| `dist/tauhaulity-0.6.0a1-py3-none-any.whl` | 538 KB | Installable distribution with the `tauhaulity` console script |
-| `dist/tauhaulity.pyz` | 500 KB | Single file, no install, runs on any CPython 3.12+ |
-| `dist/SHA256SUMS` | - | Checksums for both artifacts |
-
----
+| `dist/tauhaulity-0.6.0a2-py3-none-any.whl` | ~602 KB | Installable distribution with embedded self-manifest and `tauhaulity` console script |
+| `dist/tauhaulity.pyz` | ~558 KB | Single self-sealed file, no install, runs on any CPython 3.12+ |
+| `dist/sbom.cdx.json` | ~3.5 KB | Deterministic CycloneDX 1.5 SBOM (zero third-party runtime deps) |
+| `dist/SHA256SUMS` | - | Checksums covering wheel, zipapp and SBOM |
 
 </details>
+
+---
 
 <a id="troubleshooting"></a>
 <details><summary>🩹 <strong>Troubleshooting</strong> - Symptom, cause and fix for the failures a user actually hits</summary>
@@ -1134,12 +1170,24 @@ python -m pytest tests/test_release_artifacts.py
 | `apply` rejects the form | A recognised key has an unreadable value | The error names the line number |
 | Text table misaligned in a terminal | Font or width mismatch | Use the md or json dossier in that environment |
 
----
-
 </details>
+
+---
 
 <a id="changelog"></a>
 ## 📜 Changelog
+
+<details>
+<summary><strong>0.6.0a2 (v0.6.0-alpha2)</strong></summary>
+
+**Phase 2 self-integrity guard (`SELF_COMPROMISED`), zero-crate Rust/Python `LIB Circuit` XChaCha20-Poly1305 64 KiB streaming AEAD + OS memory hygiene, bit-for-bit reproducible builds, CycloneDX SBOM attestation, and Continuous Fuzzing / Miri+ASan CI trust pipelines**
+
+- **Fail-closed self-integrity engine (`tauhaulity.self_guard`):** Adds `manifest.py` (canonical `SHA-512` + `BLAKE2b-512` + HMAC-SHA-512 sealed manifests embedded in `.whl`/`.pyz` with `__main__.py` zipapp sealing, duplicate JSON/ZIP rejection, and unmanifested `.py`/`.pyc`/`.pyd`/`.pth` detection), `bytecode_audit.py` (28 critical security callables + 13 cross-module bindings + `__globals__`/`__defaults__`/`__kwdefaults__`/`builtins.compile` verification), `negative_control.py` (5 live in-memory adversarial controls), and `isolated_probe.py` (`python -I -S` child cross-hash). Adds `VERDICT_SELF_COMPROMISED` (`verdict=3`, CLI exit code `5`) wired fail-closed across `engine.py`, `cli.py`, `doctor.py` (`doctor --verify-self --strict`), `mcp/server.py` (JSON-RPC `-32099`), `br/br_system.py`, and `circuit/framing.py`.
+- **Zero-crate Rust + Python `LIB Circuit` Phase 2 (`rust_silicon_shield/src/circuit/` & `tauhaulity/circuit/`):** Implements RFC 6234 `SHA-512`, RFC 5869 `HKDF-SHA-512`, constant-time RFC 8439 / `draft-irtf-cfrg-xchacha` `XChaCha20-Poly1305` (with `2^130 - 5` modular-reduction parity verified between Rust and Python), 64 KiB `CIRC` streaming AEAD framing (`seal_envelope`/`open_envelope`/`seal_stream`/`open_stream` with anti-truncation, anti-reordering, and 1,641-byte header AAD binding), and cross-platform OS memory hygiene (`RLIMIT_CORE=0` / `PR_SET_DUMPABLE=0` / `SetErrorMode`, `mlock`/`VirtualLock`, leading/trailing `PROT_NONE`/`PAGE_NOACCESS` guard pages, and volatile `0x00` zeroization). Exposes 5 bounds-checked C-ABI symbols in `rust_silicon_shield` wired through `primitives/loader.py`.
+- **Reproducible releases, SBOM & CI trust pipelines:** Makes `.whl`, `.pyz`, and `sbom.cdx.json` (CycloneDX 1.5 via `scripts/generate_sbom.py`) bit-for-bit deterministic in `scripts/build_release.py`; adds `.github/workflows/cflite.yml` (ClusterFuzzLite AddressSanitizer fuzzing across `fuzz_circuit_framing`, `fuzz_crypto_primitives`, and `fuzz_ffi_abi`), `.github/workflows/sanitizers.yml` (Rust `Miri` + `ASan`), double-build Reproducible Build Gate in `ci.yml`, and `actions/attest-sbom` in `release-attestation.yml`.
+- **Verification & release assets:** Adds `tests/test_self_integrity.py`, `tests/test_circuit_phase2.py`, `tests/test_adversarial_phase2.py`, and `tests/test_fuzz_parsers.py` (deterministic parser fuzzing across `TelemetryFrame`, `parse_circuit_header`, `open_envelope`, `net_guard`, `PickleGate`, and `parse_form`), 50 Rust unit tests (`cargo fmt`/`clippy --all-targets -- -D warnings` clean), and rebuilds `0.6.0a2` wheel, zipapp, CycloneDX SBOM, and checksums in `dist/`.
+
+</details>
 
 <details>
 <summary><strong>0.6.0a1 (v0.6.0-alpha1)</strong></summary>
@@ -1266,8 +1314,6 @@ python -m pytest tests/test_release_artifacts.py
 - Release artifacts built without a build backend: wheel, single-file zipapp and SHA256SUMS.
 - Demo assets generated from a real session: an SMIL animated SVG plus the scorecard and architecture diagrams, all dependency free.
 - The original `TAUHAULITY.md` blueprint was removed. It described an early layout the implementation outgrew, and a stale specification is worse than none; this README and the code are the specification, and this section records movement.
-
----
 
 </details>
 

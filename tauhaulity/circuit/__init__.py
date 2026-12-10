@@ -1,7 +1,25 @@
-"""Phase 1 LIB Circuit envelope, policy, and Dual-PRF HKDF-SHA-512 contracts."""
+"""LIB Circuit Phase 1 & Phase 2 contracts, AEAD, memory hygiene, and 64 KiB framing."""
 
 from __future__ import annotations
 
+from tauhaulity.circuit.aead import (
+    IETF_NONCE_SIZE,
+    KEY_SIZE,
+    TAG_SIZE,
+    XNONCE_SIZE,
+    AeadAuthenticationError,
+    aead_backend_name,
+    chacha20_block,
+    chacha20_poly1305_open,
+    chacha20_poly1305_seal,
+    chacha20_xor,
+    hchacha20,
+    poly1305_mac,
+    xchacha20_poly1305_open,
+    xchacha20_poly1305_open_python,
+    xchacha20_poly1305_seal,
+    xchacha20_poly1305_seal_python,
+)
 from tauhaulity.circuit.combiner import (
     DerivedCircuitKeys,
     combine_hybrid_secrets,
@@ -18,6 +36,23 @@ from tauhaulity.circuit.envelope import (
     parse_circuit_header,
     serialize_circuit_header,
 )
+from tauhaulity.circuit.framing import (
+    CHUNK_HEADER_SIZE,
+    CHUNK_HEADER_STRUCT,
+    CHUNK_PLAINTEXT_SIZE,
+    MAX_CHUNKS,
+    CircuitFramingError,
+    open_envelope,
+    open_stream,
+    seal_envelope,
+    seal_stream,
+)
+from tauhaulity.circuit.memory_hygiene import (
+    MAX_SECURE_BUFFER_BYTES,
+    SecureBuffer,
+    disable_core_dumps,
+    wipe_bytes_buffer,
+)
 from tauhaulity.circuit.policy import (
     CircuitFlag,
     CircuitPolicy,
@@ -27,21 +62,50 @@ from tauhaulity.circuit.policy import (
 )
 
 __all__ = [
+    "CHUNK_HEADER_SIZE",
+    "CHUNK_HEADER_STRUCT",
+    "CHUNK_PLAINTEXT_SIZE",
     "CURRENT_VERSION",
+    "HEADER_SIZE",
+    "IETF_NONCE_SIZE",
+    "KEY_SIZE",
+    "MAGIC",
+    "MAX_CHUNKS",
+    "MAX_SECURE_BUFFER_BYTES",
+    "TAG_SIZE",
+    "XNONCE_SIZE",
+    "AeadAuthenticationError",
     "CircuitFlag",
+    "CircuitFramingError",
     "CircuitHeader",
     "CircuitPolicy",
     "CircuitPolicyError",
     "CircuitSuiteId",
     "DerivedCircuitKeys",
     "DowngradeError",
-    "HEADER_SIZE",
-    "MAGIC",
+    "SecureBuffer",
+    "aead_backend_name",
+    "chacha20_block",
+    "chacha20_poly1305_open",
+    "chacha20_poly1305_seal",
+    "chacha20_xor",
     "combine_hybrid_secrets",
     "derive_chunk_nonce",
+    "disable_core_dumps",
+    "hchacha20",
     "header_aad_bytes",
     "hkdf_sha512_expand",
     "hkdf_sha512_extract",
+    "open_envelope",
+    "open_stream",
     "parse_circuit_header",
+    "poly1305_mac",
+    "seal_envelope",
+    "seal_stream",
     "serialize_circuit_header",
+    "wipe_bytes_buffer",
+    "xchacha20_poly1305_open",
+    "xchacha20_poly1305_open_python",
+    "xchacha20_poly1305_seal",
+    "xchacha20_poly1305_seal_python",
 ]

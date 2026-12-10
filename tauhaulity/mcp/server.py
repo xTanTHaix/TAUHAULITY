@@ -21,6 +21,12 @@ from tauhaulity.core.contracts import ScanOptions
 from tauhaulity.core.policy import Policy
 from tauhaulity.dossier.verify import verify_dossier_file
 from tauhaulity.engine import run_scan
+from tauhaulity.self_guard import (
+    EXIT_SELF_COMPROMISED,
+    SelfIntegrityError,
+    VERDICT_SELF_COMPROMISED,
+    enforce_self_integrity,
+)
 from tauhaulity.tools.dep_audit import audit_dependencies
 from tauhaulity.tools.osv_client import OsvReport, declared_dependencies, query as query_osv
 from tauhaulity.tools.posture import as_dict as posture_as_dict, posture as collect_posture
@@ -312,6 +318,7 @@ class TauhaulityMcpServer:
     """Zero-dependency JSON-RPC 2.0 dispatcher over stdio or custom streams."""
 
     def __init__(self, *, root_dir: Path | None = None) -> None:
+        enforce_self_integrity()
         self._explicit_root_dir: Path | None = (
             Path(root_dir).expanduser().resolve() if root_dir is not None else None
         )
@@ -333,13 +340,23 @@ class TauhaulityMcpServer:
         method = msg.get("method")
         req_id = msg.get("id")
         is_notification = "id" not in msg
-        params = msg.get("params") or {}
 
         if method == "notifications/initialized":
             return None
 
+        raw_params = msg.get("params")
+        if raw_params is None:
+            params: dict[str, Any] = {}
+        elif isinstance(raw_params, dict):
+            params = raw_params
+        else:
+            if is_notification:
+                return None
+            return self._error(req_id, -32602, "invalid params: expected JSON object")
+
         try:
             if method == "initialize":
+                enforce_self_integrity(lightweight=True)
                 client_ver = str(params.get("protocolVersion") or SUPPORTED_PROTOCOL_VERSIONS[0])
                 proto = client_ver if client_ver in SUPPORTED_PROTOCOL_VERSIONS else SUPPORTED_PROTOCOL_VERSIONS[0]
                 result: dict[str, Any] = {
@@ -350,6 +367,7 @@ class TauhaulityMcpServer:
             elif method == "ping":
                 result = {}
             elif method == "tools/list":
+                enforce_self_integrity(lightweight=True)
                 result = {
                     "tools": [
                         {
@@ -362,8 +380,21 @@ class TauhaulityMcpServer:
                     ]
                 }
             elif method == "tools/call":
+                enforce_self_integrity(lightweight=True)
                 name = str(params.get("name", ""))
-                arguments = dict(params.get("arguments") or {})
+                raw_arguments = params.get("arguments")
+                if raw_arguments is None:
+                    arguments: dict[str, Any] = {}
+                elif isinstance(raw_arguments, dict):
+                    arguments = dict(raw_arguments)
+                else:
+                    if is_notification:
+                        return None
+                    return self._error(
+                        req_id,
+                        -32602,
+                        "invalid params: 'arguments' must be a JSON object",
+                    )
                 tool = self._tools.get(name)
                 if tool is None:
                     return self._error(req_id, -32601, f"unknown tool {name!r}")
@@ -383,6 +414,7 @@ class TauhaulityMcpServer:
                     ]
                 }
             elif method == "resources/read":
+                enforce_self_integrity(lightweight=True)
                 uri = str(params.get("uri", ""))
                 if uri != PANEL_URI:
                     return self._error(req_id, -32602, f"unknown resource uri {uri!r}")
@@ -399,6 +431,21 @@ class TauhaulityMcpServer:
                 if is_notification:
                     return None
                 return self._error(req_id, -32601, f"method not found: {method!r}")
+        except SelfIntegrityError as exc:
+            if is_notification:
+                return None
+            exc_msg = str(exc)
+            err_msg = (
+                exc_msg
+                if exc_msg.startswith(f"{VERDICT_SELF_COMPROMISED}:")
+                else f"{VERDICT_SELF_COMPROMISED}: {exc_msg}"
+            )
+            return self._error(
+                req_id,
+                -32099,
+                err_msg,
+                exc.report.to_dict(),
+            )
         except Exception as exc:
             if is_notification:
                 return None
@@ -409,7 +456,12 @@ class TauhaulityMcpServer:
         return {"jsonrpc": "2.0", "id": req_id, "result": result}
 
     @staticmethod
-    def _error(req_id: Any, code: int, message: str, detail: str | None = None) -> dict[str, Any]:
+    def _error(
+        req_id: Any,
+        code: int,
+        message: str,
+        detail: str | dict[str, object] | None = None,
+    ) -> dict[str, Any]:
         err: dict[str, Any] = {"code": code, "message": message}
         if detail:
             err["data"] = detail
@@ -485,7 +537,11 @@ class TauhaulityMcpServer:
 def main() -> int:
     """Launch the stdio MCP server with NO_AUTO guard separation."""
     os.environ.setdefault("TAUHAULITY_NO_AUTO", "1")
-    server = TauhaulityMcpServer()
+    try:
+        server = TauhaulityMcpServer()
+    except SelfIntegrityError as exc:
+        print(f"tauhaulity-mcp: {exc}", file=sys.stderr)
+        return EXIT_SELF_COMPROMISED
     return server.serve_streams(sys.stdin.buffer, sys.stdout.buffer)
 
 
