@@ -26,12 +26,17 @@ pub fn entropy(data: &[u8]) -> f64 {
         counts[usize::from(*byte)] += 1;
     }
     let total = data.len() as f64;
+    let mut distinct = 0u16;
     let mut accumulator = 0.0f64;
     for count in counts {
         if count != 0 {
+            distinct += 1;
             let value = count as f64;
             accumulator += value * value.log2();
         }
+    }
+    if distinct <= 1 {
+        return 0.0;
     }
     let measured = total.log2() - accumulator / total;
     measured.clamp(0.0, 8.0)
