@@ -28,6 +28,9 @@
 > [!NOTE]
 > Every number in this README was measured on the machine described in **[Verified test matrix](#verified-test-matrix)**. Where a mechanism is a capability report rather than an enforcement hook, it is listed explicitly in **[Enforced vs reported](#enforced-vs-reported)**.
 
+<table width="100%">
+<tr>
+<td width="100%">
 <details><summary>🧭 <strong>Navigation</strong> - quick links to every section</summary>
 
 | Section | What you get |
@@ -53,6 +56,9 @@
 | [Changelog](#changelog) | What changed in each version |
 
 </details>
+</td>
+</tr>
+</table>
 
 ---
 
@@ -168,6 +174,9 @@ What setup deliberately does **not** do:
 
 ---
 
+<table width="100%">
+<tr>
+<td width="100%">
 <a id="command-reference"></a>
 <details><summary>⌨️ <strong>Command reference</strong> - all 27 commands, exit codes and files</summary>
 
@@ -223,9 +232,10 @@ What setup deliberately does **not** do:
 | `verify` | Constant-time comparisons; never echoes key material |
 
 </details>
-
----
-
+</td>
+</tr>
+<tr>
+<td width="100%">
 <a id="daily-workflows"></a>
 <details><summary>🔁 <strong>Daily workflows</strong> - copy-paste recipes for each tool</summary>
 
@@ -294,9 +304,10 @@ tauhaulity verify report.md --no-machine-key        # require an explicit or env
 ```
 
 </details>
-
----
-
+</td>
+</tr>
+<tr>
+<td width="100%">
 <a id="what-the-detectors-actually-catch"></a>
 <details><summary>🎯 <strong>What the detectors actually catch</strong> - red-team corpus (100/100) and runtime corpus (30/30)</summary>
 
@@ -339,9 +350,10 @@ python -m pytest tests/test_runtime_corpus.py -o addopts= -q
 | Watch backends (selection, detection, prompt stop, duration, freeze gating, protected PIDs, vanished file, idle CPU, canary) | 10 | 100% |
 
 </details>
-
----
-
+</td>
+</tr>
+<tr>
+<td width="100%">
 <details><summary>🔍 <strong>What each detector really is</strong> - mechanism and honest boundary per detector</summary>
 
 ### What each detector really is
@@ -361,9 +373,10 @@ python -m pytest tests/test_runtime_corpus.py -o addopts= -q
 
 `tauhaulity baseline` accepts the current findings, including history findings, so a repository with a known legacy leak can still produce a clean signal without hiding anything new.
 </details>
-
----
-
+</td>
+</tr>
+<tr>
+<td width="100%">
 <details><summary>🛰️ <strong>Runtime protection added in 0.2.0</strong> - four capabilities that act on live behaviour</summary>
 
 Beyond the posture pillars, four capabilities now act on live behaviour.
@@ -383,9 +396,10 @@ Safety rails on the new surface:
 - Suppression refuses an empty reason, and the dossier always states that N findings were suppressed and why the first one was accepted.
 
 </details>
-
----
-
+</td>
+</tr>
+<tr>
+<td width="100%">
 <a id="the-scorecard"></a>
 <details><summary>📊 <strong>The scorecard</strong> - score out of 100, letter grade, aggregate risk and deduction ledger</summary>
 
@@ -412,9 +426,10 @@ tauhaulity audit . --export md       # SEC 0 renders the same numbers as a table
 ```
 
 </details>
-
----
-
+</td>
+</tr>
+<tr>
+<td width="100%">
 <a id="does-it-survive-real-use"></a>
 <details><summary>🧪 <strong>Does it survive real use</strong> - one hundred scripted command journeys, exit code and output checked</summary>
 
@@ -443,9 +458,10 @@ python -m pytest tests -m corpus        # both corpora as pytest runs
 This corpus found three real product defects on its first run: a stale flag in the documented setup flow, an inconsistent exit code for a missing target, and a refusal path that reported a usage error as a runtime failure. Median command latency across the corpus is about 136 ms.
 
 </details>
-
----
-
+</td>
+</tr>
+<tr>
+<td width="100%">
 <details><summary>🗺️ <strong>Framework mapping and hardening actions</strong> - MITRE ATT&CK and OWASP mapping plus the hardening list</summary>
 
 Two sections close the dossier, both derived from the evidence rather than from a static checklist.
@@ -467,9 +483,10 @@ Two sections close the dossier, both derived from the evidence rather than from 
 The module docstring is explicit that this is a translation layer: mapping an observation to T1552.001 does not attest that a control is implemented or tested. Where a pillar has no honest mapping, the row is omitted rather than padded.
 
 </details>
-
----
-
+</td>
+</tr>
+<tr>
+<td width="100%">
 <a id="containment-running-untrusted-code-under-enforcement"></a>
 <details><summary>🧱 <strong>Containment: running untrusted code under enforcement</strong> - what the shield allows, what it refuses and how to reverse a file decision</summary>
 
@@ -513,9 +530,10 @@ tauhaulity quarantine purge --id <item>            # explicit deletion only, nev
 | Not automatic | Nothing is quarantined by a scan, and nothing is ever deleted without `purge` |
 
 </details>
-
----
-
+</td>
+</tr>
+<tr>
+<td width="100%">
 <details><summary>🧬 <strong>Threat-informed design: what this version was built against</strong> - the primary sources behind the 0.3.0 work</summary>
 
 The 0.3.0 work was driven by primary sources rather than by a feature list.
@@ -538,9 +556,10 @@ The 0.3.0 work was driven by primary sources rather than by a feature list.
 The coverage of this mapping is measured, not asserted: `scripts/threat_feed_check.py` replays the cached feed sample and prints which attack class each rule addresses.
 
 </details>
-
----
-
+</td>
+</tr>
+<tr>
+<td width="100%">
 <a id="dependency-advisories-from-osv"></a>
 <details><summary>📦 <strong>Dependency advisories from OSV</strong> - known CVEs in the versions you actually ship, with an offline cache</summary>
 
@@ -563,9 +582,10 @@ tauhaulity vulns . --online --enrich --json
 The dependency *audit* for typosquats, unpinned ranges and direct URLs is local and needs no network at all; see the supply-chain row in the pillar table.
 
 </details>
-
----
-
+</td>
+</tr>
+<tr>
+<td width="100%">
 <a id="how-much-protection-does-this-actually-give"></a>
 <details><summary>⚔️ <strong>How much protection does this actually give?</strong> - Measured detection versus prevention, one row per scenario</summary>
 
@@ -620,9 +640,10 @@ Measured on this host: 26 scenarios, 25 detected (96 percent), 12 blocked, neutr
 So it is a strong detector with a narrow containment layer. It works best on credential leaks, tampered environments and unsafe deserialization inside a repository, because those are static facts it can prove. It is not an endpoint agent: it cannot stop a process that never imports it, it does not filter the network, and it patches nothing at runtime outside the process that arms the guard. The prevention paths it does have are exact and covered by tests.
 
 </details>
-
----
-
+</td>
+</tr>
+<tr>
+<td width="100%">
 <a id="threat-coverage-what-this-stops-and-what-it-does-not"></a>
 <details><summary>📐 <strong>Threat coverage: what this stops and what it does not</strong> - one row per threat class, including the classes it cannot cover</summary>
 
@@ -648,9 +669,10 @@ Some 2026 threats a developer tool can act on and some it cannot. A team that as
 Its scope is narrower than an EDR and its evidence is deeper than a linter's: it reads the code and environment it is pointed at, shows what it found, and can refuse a specific action on request.
 
 </details>
-
----
-
+</td>
+</tr>
+<tr>
+<td width="100%">
 <a id="the-12-pillars"></a>
 <details><summary>🏛️ <strong>The 12 pillars</strong> - What each pillar looks at, and what it does not</summary>
 
@@ -670,9 +692,10 @@ Its scope is narrower than an EDR and its evidence is deeper than a linter's: it
 | 12 | AUTO-REPRO-GEN: reproduction | Standalone `repro_slot_NN.py` scripts for risky findings, delta-minimized replay cases | GENERATED · IDLE · WARNING |
 
 </details>
-
----
-
+</td>
+</tr>
+<tr>
+<td width="100%">
 <a id="enforced-vs-reported"></a>
 <details><summary>⚖️ <strong>Enforced vs reported</strong> - Which claims are enforced by code, and which are advisory</summary>
 
@@ -710,9 +733,10 @@ Its scope is narrower than an EDR and its evidence is deeper than a linter's: it
 | Canary farm | Implemented: deterministic and idempotent deployment with a digest verified manifest; a file it did not create is never overwritten |
 
 </details>
-
----
-
+</td>
+</tr>
+<tr>
+<td width="100%">
 <a id="dossiers-and-verification"></a>
 <details><summary>🔏 <strong>Dossiers and verification</strong> - Signed report formats, key sources and strict tamper checks</summary>
 
@@ -739,9 +763,10 @@ INTEGRITY: sha256=<hex over every preceding byte> hmac=<hex with the resolved ke
 Verification semantics are deliberately strict: a CRLF conversion, a BOM, a missing trailer, a malformed trailer or a single flipped byte all report INVALID with an exact English reason. JSON verification rebuilds the canonical payload from the document, so a modified pillar status or timestamp is detected.
 
 </details>
-
----
-
+</td>
+</tr>
+<tr>
+<td width="100%">
 <a id="policy-and-the-sign-off-form"></a>
 <details><summary>📋 <strong>Policy and the sign-off form</strong> - Declarative settings driven from dossier checkboxes</summary>
 
@@ -760,9 +785,10 @@ Every dossier ends with a machine-readable form. Edit it, run `tauhaulity apply 
 The parser raises `FormError` with the line number instead of silently ignoring a key it cannot read.
 
 </details>
-
----
-
+</td>
+</tr>
+<tr>
+<td width="100%">
 <a id="architecture"></a>
 <details><summary>🏗️ <strong>Architecture</strong> - Module layout, scan flow, core primitives, adding a pillar</summary>
 
@@ -838,9 +864,10 @@ flowchart TD
 Drop `p13_your_name.py` into tauhaulity/pillars exposing `SPEC = SPEC_BY_KEY["your_key"]` and `probe(ctx)`. The registry discovers it by filename (also inside the zipapp), the context validates the status token and risk range, and the dossier renders it automatically.
 
 </details>
-
----
-
+</td>
+</tr>
+<tr>
+<td width="100%">
 <a id="native-engine-tiers"></a>
 <details><summary>🦀 <strong>Native engine tiers</strong> - rust, ctypes, python and how to build the native tier</summary>
 
@@ -886,9 +913,10 @@ The loader verifies the library against Python before trusting it and searches `
 Build artifacts are not shipped: a clean checkout starts on the ctypes tier and the build is one command away.
 
 </details>
-
----
-
+</td>
+</tr>
+<tr>
+<td width="100%">
 <details><summary>💻 <strong>Supported operating systems</strong> - Windows and Linux families verified end to end</summary>
 
 Two operating system families, both verified end to end. The matrix below is what was executed, not what is theoretically supported.
@@ -903,9 +931,10 @@ Two operating system families, both verified end to end. The matrix below is wha
 macOS is not supported and is not claimed: the platform probe would classify it as `darwin` and every pillar would fall back to its honest "could not observe" path.
 
 </details>
-
----
-
+</td>
+</tr>
+<tr>
+<td width="100%">
 <a id="verified-test-matrix"></a>
 <details><summary>✅ <strong>Verified test matrix</strong> - Interpreter, platform and suite results</summary>
 
@@ -934,9 +963,10 @@ python tests/run_all_platforms.py --include-wsl --json
 ```
 
 </details>
-
----
-
+</td>
+</tr>
+<tr>
+<td width="100%">
 <a id="benchmarks"></a>
 <details><summary>⏱️ <strong>Benchmarks</strong> - reproducible latency and throughput numbers (rust vs ctypes)</summary>
 
@@ -958,9 +988,10 @@ Delivered state, scanning this repository (which contains the red-team fixtures,
 The native tier earns its place on the entropy path, about 170 times faster, which is what makes the ransomware radar affordable. SHA-256 stays on hashlib because OpenSSL beats the dependency-free Rust implementation.
 
 </details>
-
----
-
+</td>
+</tr>
+<tr>
+<td width="100%">
 <a id="limitations"></a>
 <details><summary>🚧 <strong>Limitations: Platform and packaging</strong> - OS, Python version, free-threaded and artifact boundaries</summary>
 
@@ -975,9 +1006,10 @@ Every item below is a boundary of this version. Where the limit cannot be fixed 
 | Release provenance and signing | Release artifacts carry GitHub SLSA Build Provenance attestations (Sigstore) + SHA256SUMS (`gh attestation verify`); commercial Authenticode/notarization and PyPI publication are not shipped |
 
 </details>
-
----
-
+</td>
+</tr>
+<tr>
+<td width="100%">
 <a id="detection-boundaries"></a>
 <details><summary>🔭 <strong>Detection boundaries</strong> - What the detectors cannot see, and why</summary>
 
@@ -1001,9 +1033,10 @@ Every item below is a boundary of this version. Where the limit cannot be fixed 
 | File stamp is LF based | An editor that rewrites CRLF invalidates the stamp and `verify` says so; re-run the scan after such a conversion |
 
 </details>
-
----
-
+</td>
+</tr>
+<tr>
+<td width="100%">
 <a id="operational"></a>
 <details><summary>⚙️ <strong>Operational</strong> - Limits that come from the deployment rather than the code</summary>
 
@@ -1018,9 +1051,10 @@ Every item below is a boundary of this version. Where the limit cannot be fixed 
 | No compliance certification | A dossier is evidence for a human review. It is not an audit attestation and the framework mapping is vocabulary, not a control assessment |
 
 </details>
-
----
-
+</td>
+</tr>
+<tr>
+<td width="100%">
 <a id="development"></a>
 <details><summary>🧰 <strong>Development</strong> - Repository layout, running the suites, rebuilding assets and releases</summary>
 
@@ -1151,9 +1185,10 @@ python -m pytest tests/test_release_artifacts.py
 | `dist/SHA256SUMS` | - | Checksums covering wheel, zipapp and SBOM |
 
 </details>
-
----
-
+</td>
+</tr>
+<tr>
+<td width="100%">
 <a id="troubleshooting"></a>
 <details><summary>🩹 <strong>Troubleshooting</strong> - Symptom, cause and fix for the failures a user actually hits</summary>
 
@@ -1171,12 +1206,17 @@ python -m pytest tests/test_release_artifacts.py
 | Text table misaligned in a terminal | Font or width mismatch | Use the md or json dossier in that environment |
 
 </details>
-
+</td>
+</tr>
+</table>
 ---
 
 <a id="changelog"></a>
 ## 📜 Changelog
 
+<table width="100%">
+<tr>
+<td width="50%" valign="top">
 <details>
 <summary><strong>0.6.0a2 (v0.6.0-alpha2)</strong></summary>
 
@@ -1188,7 +1228,8 @@ python -m pytest tests/test_release_artifacts.py
 - **Verification & release assets:** Adds `tests/test_self_integrity.py`, `tests/test_circuit_phase2.py`, `tests/test_adversarial_phase2.py`, and `tests/test_fuzz_parsers.py` (deterministic parser fuzzing across `TelemetryFrame`, `parse_circuit_header`, `open_envelope`, `net_guard`, `PickleGate`, and `parse_form`), 50 Rust unit tests (`cargo fmt`/`clippy --all-targets -- -D warnings` clean), and rebuilds `0.6.0a2` wheel, zipapp, CycloneDX SBOM, and checksums in `dist/`.
 
 </details>
-
+</td>
+<td width="50%" valign="top">
 <details>
 <summary><strong>0.6.0a1 (v0.6.0-alpha1)</strong></summary>
 
@@ -1201,7 +1242,10 @@ python -m pytest tests/test_release_artifacts.py
 - **Verification & release assets:** Adds 183 new tests across `tests/test_security_hardening_fixes.py`, `tests/test_br_bridge.py`, and `tests/test_circuit_phase1.py`, refreshes the hero banner (`docs/TAUHAULITY_Shield_Banner.png`), and rebuilds `0.6.0a1` wheel and zipapp artifacts in `dist/`.
 
 </details>
-
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
 <details>
 <summary><strong>0.5.0</strong></summary>
 
@@ -1214,7 +1258,8 @@ python -m pytest tests/test_release_artifacts.py
 - Burst detector & CI hardening: fixed suffix-learning warm-up and denial-kind preservation in `tauhaulity.runtime.audit_hook`, upgraded `ci.yml` with `-S` isolated stdlib import checks, wheel/zipapp build verification across OS matrix, and cross-platform Windows/Linux Rust `fmt`/`clippy`/`test`/`release` checks, and added `tauhaulity-self-audit` + ruff `S,F` checks to `security.yml`. Rebuilt 0.5.0 wheel and zipapp release artifacts in `dist/`.
 
 </details>
-
+</td>
+<td width="50%" valign="top">
 <details>
 <summary><strong>0.4.1</strong></summary>
 
@@ -1225,7 +1270,10 @@ python -m pytest tests/test_release_artifacts.py
 - README: the detector table is collapsed under a details block, the CI/CodeQL/OSV/security badges are dynamic GitHub Actions status badges, and the artifact table and install commands point at the rebuilt 0.4.1 wheel.
 
 </details>
-
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
 <details>
 <summary><strong>0.4.0</strong></summary>
 
@@ -1238,7 +1286,8 @@ python -m pytest tests/test_release_artifacts.py
 - The benign bulk-write corpus runs five legitimate operations with the guard armed: a 5,000 file build wave that issues 7,514 destructive operations, an install wave, an archive extraction, a checkout rewrite and a user file that happens to carry a canary name. Measured result: zero burst verdicts, zero entropy alerts and zero canary events. The repository scan test now asserts the file and byte budget contract instead of a wall-clock number, because the tree grows and wall clock measures the repository, not the scanner.
 
 </details>
-
+</td>
+<td width="50%" valign="top">
 <details>
 <summary><strong>0.3.3</strong></summary>
 
@@ -1250,6 +1299,10 @@ python -m pytest tests/test_release_artifacts.py
 - Two fixes found by measuring: `guard_propagation` used to mirror a dormant watch policy over an explicit enforcement request, and reading the guard module arms a watch guard on import, so the child silently watched instead of enforcing.
 
 </details>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
 <details>
 <summary><strong>0.3.2</strong></summary>
 
@@ -1261,6 +1314,8 @@ python -m pytest tests/test_release_artifacts.py
 - The README now carries a threat coverage table that names what this tool does not defend against, and the companion that does.
 
 </details>
+</td>
+<td width="50%" valign="top">
 <details>
 <summary><strong>0.3.1</strong></summary>
 
@@ -1271,7 +1326,10 @@ python -m pytest tests/test_release_artifacts.py
 - Both controls are opt in and reversible, and both are measured: the guard adds 1.2 to 1.7 microseconds per audited event and the deserialization gate is below run-to-run noise on benign loads.
 
 </details>
-
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
 <details>
 <summary><strong>0.3.0</strong></summary>
 
@@ -1286,7 +1344,8 @@ python -m pytest tests/test_release_artifacts.py
 - Licensing simplified to **MIT**; the README carries a threat-intelligence badge row and a section explaining which primary source drove which feature.
 
 </details>
-
+</td>
+<td width="50%" valign="top">
 <details>
 <summary><strong>0.2.0b0</strong></summary>
 
@@ -1316,6 +1375,9 @@ python -m pytest tests/test_release_artifacts.py
 - The original `TAUHAULITY.md` blueprint was removed. It described an early layout the implementation outgrew, and a stale specification is worse than none; this README and the code are the specification, and this section records movement.
 
 </details>
+</td>
+</tr>
+</table>
 
 ---
 
