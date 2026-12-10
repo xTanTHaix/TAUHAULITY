@@ -43,6 +43,11 @@ jobs:
         if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.13'
         run: python -m pip install --require-hashes -r .github/requirements-coverage.txt
 
+      - name: Build native Rust shield for Linux 3.13 FFI verification
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.13'
+        working-directory: rust_silicon_shield
+        run: cargo build --release --target-dir /tmp/tauhaulity_rust_target
+
       - name: Zero-third-party isolated import check
         run: python -S -c "import tauhaulity, tauhaulity.bridge, tauhaulity.bridge.e07_br_telemetry, tauhaulity.defense, tauhaulity.mcp, tauhaulity.self_guard, tauhaulity.circuit, tauhaulity.circuit.sig_gate, tauhaulity.br, tauhaulity.tools.taupack"
 
@@ -54,6 +59,7 @@ jobs:
         if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.13'
         env:
           COVERAGE_CORE: sysmon
+          TAUHAULITY_SHIELD_LIB: /tmp/tauhaulity_rust_target/release/libtauhaulity_silicon_shield.so
         run: |
           python scripts/build_release.py
           python -m coverage run --source=tauhaulity -m pytest --no-header
