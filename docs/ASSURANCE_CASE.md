@@ -49,8 +49,8 @@ repositories, hostile inputs, or compromised developer dependencies:
                          |
                          v  (Boundary 1: Fail-Closed Input & Path Gate)
       +---------------------------------------------------+
-      |  tauhaulity/defense/ (fs_guard, net_guard,        |
-      |  deser_firewall) & parser allowlists              |
+      |  tauhaulity/core/ (fs_guard, net_guard),            |
+      |  tauhaulity/pillars/p06_supply.py & artifact_scan |
       +---------------------------------------------------+
                          |
                          v  (Boundary 2: Self-Integrity & Policy Gate)
@@ -71,19 +71,26 @@ repositories, hostile inputs, or compromised developer dependencies:
 ```
 
 - **Boundary 1 (Untrusted Input -> Scanner):** All file paths are resolved and
-  checked against symlink escapes (`O_NOFOLLOW` / `fs_guard.py`); network URLs
-  are scheme-validated and pre-connect IP-filtered (`net_guard.py`); pickle
-  streams are inspected without execution (`deser_firewall.py`).
+  checked against symlink escapes (`O_NOFOLLOW` / `tauhaulity/core/fs_guard.py`);
+  network URLs are scheme-validated and pre-connect IP-filtered
+  (`tauhaulity/core/net_guard.py`); pickle streams are inspected statically
+  without executing `pickle.loads` (`tauhaulity/pillars/p06_supply.py`,
+  `tauhaulity/tools/artifact_scan.py`, and `tauhaulity/runtime/audit_hook.py`).
 - **Boundary 2 (Runtime Self-Trust):** `tauhaulity/self_guard/` verifies
-  shipped file SHA-256 manifests and runtime bytecode bindings before strict
+  shipped file SHA-512 manifests and runtime bytecode bindings before strict
   scans (`doctor --verify-self --strict`).
 - **Boundary 3 (Python -> Native Rust FFI):** Every `extern "C"` entrypoint
-  enforces non-null pointers, `len <= MAX_FFI_LEN`, and checked output buffer
-  capacities before constructing Rust slices.
+  enforces non-null pointers and `len <= MAX_FFI_LEN`; variable-output
+  entrypoints enforce explicit checked output buffer capacities before
+  constructing Rust slices, while fixed-digest helpers such as
+  `tauhaulity_sha512` check non-null pointers and rely on the caller providing
+  a 64-byte output buffer.
 - **Boundary 4 (Artifact & Key Persistence):** Private keys are never embedded
   in source, configs, or logs; outputs are written atomically with restrictive
-  permissions (`0o600` on POSIX) and signed with additive SHA-512 / HMAC-512 /
-  optional PQC signatures.
+  permissions (`0o600` on POSIX). Text dossiers (`.md`/`.txt`) carry an
+  integrity trailer (`sha256`/HMAC and additive `sha512`/`hmac512` fields),
+  while JSON dossiers carry a canonical `hmac_sha256` payload verified in
+  `tauhaulity/dossier/report.py` and `tauhaulity/dossier/verify.py`.
 
 ---
 
@@ -105,12 +112,12 @@ repositories, hostile inputs, or compromised developer dependencies:
 | Weakness Class | Control / Mechanism | Continuous Verification Evidence |
 | --- | --- | --- |
 | **CWE-119 / CWE-787 (Memory Safety / Buffer Overflow)** | Crate-wide `#![deny(unsafe_code)]` in `rust_silicon_shield`, strictly bounded `extern "C"` shims (`MAX_FFI_LEN`), safe Rust slices. | `.github/workflows/sanitizers.yml` (Miri strict provenance + AddressSanitizer/LeakSanitizer), `.github/workflows/cflite.yml` (ClusterFuzzLite ASan). |
-| **CWE-502 (Insecure Deserialization)** | Static opcode inspection of Python pickle streams rejecting `GLOBAL`/`REDUCE`/`INST`/`OBJ` without executing `pickle.loads`. | `tauhaulity/defense/deser_firewall.py`, `tests/test_fuzz_parsers.py`, red-team corpus. |
-| **CWE-918 (SSRF)** | Pre-connect DNS/IP validation rejecting loopback, RFC 1918, link-local, and cloud IMDS ranges; `ProxyHandler({})`; `max_redirects=0`. | `tauhaulity/defense/net_guard.py`, `tests/test_online_replay.py`. |
-| **CWE-22 / CWE-59 (Path Traversal & Symlink Attacks)** | Canonicalized root containment, `O_NOFOLLOW` atomic writes, `0o600` temp permissions, backup preservation on partial undo failure. | `tauhaulity/defense/fs_guard.py`, `tauhaulity/tools/taupack.py`, `tauhaulity/daemon/undo_store.py`. |
+| **CWE-502 (Insecure Deserialization)** | Static opcode inspection of Python pickle streams rejecting `GLOBAL`/`REDUCE`/`INST`/`OBJ` without executing `pickle.loads`. | `tauhaulity/pillars/p06_supply.py`, `tauhaulity/tools/artifact_scan.py`, `tauhaulity/runtime/audit_hook.py`, `tests/test_fuzz_parsers.py`, red-team corpus. |
+| **CWE-918 (SSRF)** | Pre-connect DNS/IP validation rejecting loopback, RFC 1918, link-local, and cloud IMDS ranges; `ProxyHandler({})`; `max_redirects=0`. | `tauhaulity/core/net_guard.py`, `tests/test_online_replay.py`. |
+| **CWE-22 / CWE-59 (Path Traversal & Symlink Attacks)** | Canonicalized root containment, `O_NOFOLLOW` atomic writes, `0o600` temp permissions, backup preservation on partial undo failure. | `tauhaulity/core/fs_guard.py`, `tauhaulity/tools/taupack.py`, `tauhaulity/daemon/undo_store.py`. |
 | **CWE-327 / CWE-328 / CWE-208 (Weak Crypto & Timing Side-Channels)** | Modern authenticated primitives (`XChaCha20-Poly1305`, `AES-256-GCM`, `SHA-512`, `HMAC-SHA512`, `X25519` + `ML-KEM-1024` / `ML-DSA-87` / `SLH-DSA`), constant-time comparisons and branchless arithmetic. | `rust_silicon_shield/src/circuit/dudect.rs`, `tests/test_lib_circuit.py`, `tests/test_slh_dsa.py`, `tests/test_circuit_phase2.py`. |
 | **CWE-316 / CWE-528 (Cleartext Sensitive Data in Memory / Core Dumps)** | `RLIMIT_CORE=0`, `PR_SET_DUMPABLE=0`, `mlock`/`VirtualLock`, guard pages, and volatile zeroization on drop. | `rust_silicon_shield/src/circuit/mem_hygiene.rs`, `tauhaulity/circuit/memory_hygiene.py`. |
-| **CWE-494 / CWE-829 (Supply-Chain / Untrusted Artifact Tampering)** | Bit-for-bit reproducible builds, CycloneDX 1.5 SBOM, Sigstore SLSA Build Provenance, SHA-256 hash-pinned CI workflows/Dockerfiles, and runtime `self_guard` manifest checks. | `.github/workflows/ci.yml`, `.github/workflows/release-attestation.yml`, `.github/workflows/security.yml`, `tests/test_release_artifacts.py`, `tests/test_self_integrity.py`. |
+| **CWE-494 / CWE-829 (Supply-Chain / Untrusted Artifact Tampering)** | Bit-for-bit reproducible builds, CycloneDX 1.5 SBOM, Sigstore SLSA Build Provenance, SHA-256 pinned GitHub Actions, ClusterFuzzLite Dockerfile, and pip CI lockfiles (note: `cargo-audit` in `security.yml` uses `cargo install --locked` without a pinned artifact hash), plus runtime `self_guard` manifest checks. | `.github/workflows/ci.yml`, `.github/workflows/release-attestation.yml`, `.github/workflows/security.yml`, `tests/test_release_artifacts.py`, `tests/test_self_integrity.py`. |
 | **CWE-798 (Hardcoded Credentials)** | All signing/encryption keys loaded from external key files or environment variables; Gitleaks blocking CI gate + `tauhaulity` secret scanner. | `.github/workflows/security.yml` (`gitleaks`), `tests/test_adversarial_phase2.py`, `tests/test_adversarial_phase3.py`. |
 
 ---
@@ -124,8 +131,10 @@ repositories, hostile inputs, or compromised developer dependencies:
   invariant, `tauhaulity/circuit/` and `rust_silicon_shield/src/circuit/`
   implement cryptographic primitives directly; they are verified against NIST
   KATs, Rust-vs-Python byte-for-byte parity tests, Miri, ASan, ClusterFuzzLite,
-  and Dudect timing checks, but have not yet undergone a formal third-party
-  external cryptographic audit.
+  and a `dudect.rs` statistical timing check scoped to `ct_eq_16` (with
+  debug/Miri runs checking finite statistic computation rather than proving
+  constant-time execution across all primitives), and have not yet undergone a
+  formal third-party external cryptographic audit.
 - **Static vs. Dynamic Visibility:** Heavily obfuscated runtime payloads not
   executed under containment may evade static heuristics; exact per-detector
   boundaries are documented in `README.md` (`Detection boundaries` and

@@ -55,12 +55,14 @@ jobs:
         env:
           COVERAGE_CORE: sysmon
         run: |
+          python scripts/build_release.py
           python -m coverage run --source=tauhaulity -m pytest --no-header
           python -m coverage run -a --source=tauhaulity -m pytest -o addopts= -m corpus --no-header
+          python -m coverage run -a --source=tauhaulity -m pytest tests/test_release_artifacts.py --no-header
           python -m coverage report --fail-under=80 --skip-covered
 
       - name: Build and verify release artifacts
-        if: matrix.python-version == '3.13'
+        if: matrix.python-version == '3.13' && matrix.os != 'ubuntu-latest'
         run: |
           python scripts/build_release.py
           python -m pytest tests/test_release_artifacts.py --no-header

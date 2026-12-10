@@ -45,10 +45,11 @@ if the Lead Maintainer becomes temporarily unavailable:
    Provenance attestations) are built and attested automatically by GitHub
    Actions OIDC (`.github/workflows/release-attestation.yml`) with zero
    long-lived personal release signing secrets required.
-3. **Contingency Escalation:** If `@xTanTHaix` is unreachable for more than
-   7 days during an active security advisory or critical regression,
-   `@Juang-Hyper` is authorized to merge verified hotfix Pull Requests, cut a
-   patch release tag, and publish the corresponding GitHub Security Advisory.
+3. **Contingency Escalation:** If `@xTanTHaix` becomes unavailable during an
+   active security advisory or critical regression, `@Juang-Hyper` is
+   authorized immediately (and within the 7-day continuity window) to triage
+   issues, merge verified hotfix Pull Requests, cut a patch release tag, and
+   coordinate security advisory publication.
 
 ## 4. Becoming a Maintainer
 

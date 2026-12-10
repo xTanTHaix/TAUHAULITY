@@ -53,5 +53,9 @@ feedback.
 - **Not a Kernel / Ring-0 EDR:** TAUHAULITY operates in user space as a daily
   developer utility and containment shield; it does not install kernel drivers
   or claim protection against an already compromised Ring-0 kernel.
-- **No Automatic Silent Remediation of Unknown Files:** Destructive cleanup or
-  quarantine actions remain explicit, logged, and reversible via the undo net.
+- **Explicit Remediation Boundaries:** Destructive cleanup (`tauhaulity rm`) and
+  quarantine actions remain explicit and logged. `tauhaulity rm` captures
+  readable files into the undo net before removal (`tauhaulity undo`);
+  quarantined artifacts are restored via `tauhaulity quarantine restore --id <ID>`
+  (not `tauhaulity undo`). Ephemeral CI scans (`tauhaulity ci`) intentionally
+  clean temporary `.tauhaulity` scan directories when completing a pipeline run.
