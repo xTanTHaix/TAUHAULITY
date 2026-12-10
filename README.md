@@ -234,6 +234,9 @@ What setup deliberately does **not** do:
 </details>
 </td>
 </tr>
+</table>
+
+<table width="100%">
 <tr>
 <td width="100%">
 <a id="daily-workflows"></a>
@@ -306,6 +309,9 @@ tauhaulity verify report.md --no-machine-key        # require an explicit or env
 </details>
 </td>
 </tr>
+</table>
+
+<table width="100%">
 <tr>
 <td width="100%">
 <a id="what-the-detectors-actually-catch"></a>
@@ -352,6 +358,9 @@ python -m pytest tests/test_runtime_corpus.py -o addopts= -q
 </details>
 </td>
 </tr>
+</table>
+
+<table width="100%">
 <tr>
 <td width="100%">
 <details><summary>🔍 <strong>What each detector really is</strong> - mechanism and honest boundary per detector</summary>
@@ -375,6 +384,9 @@ python -m pytest tests/test_runtime_corpus.py -o addopts= -q
 </details>
 </td>
 </tr>
+</table>
+
+<table width="100%">
 <tr>
 <td width="100%">
 <details><summary>🛰️ <strong>Runtime protection added in 0.2.0</strong> - four capabilities that act on live behaviour</summary>
@@ -398,6 +410,9 @@ Safety rails on the new surface:
 </details>
 </td>
 </tr>
+</table>
+
+<table width="100%">
 <tr>
 <td width="100%">
 <a id="the-scorecard"></a>
@@ -428,6 +443,9 @@ tauhaulity audit . --export md       # SEC 0 renders the same numbers as a table
 </details>
 </td>
 </tr>
+</table>
+
+<table width="100%">
 <tr>
 <td width="100%">
 <a id="does-it-survive-real-use"></a>
@@ -460,6 +478,9 @@ This corpus found three real product defects on its first run: a stale flag in t
 </details>
 </td>
 </tr>
+</table>
+
+<table width="100%">
 <tr>
 <td width="100%">
 <details><summary>🗺️ <strong>Framework mapping and hardening actions</strong> - MITRE ATT&CK and OWASP mapping plus the hardening list</summary>
@@ -485,6 +506,9 @@ The module docstring is explicit that this is a translation layer: mapping an ob
 </details>
 </td>
 </tr>
+</table>
+
+<table width="100%">
 <tr>
 <td width="100%">
 <a id="containment-running-untrusted-code-under-enforcement"></a>
@@ -532,6 +556,9 @@ tauhaulity quarantine purge --id <item>            # explicit deletion only, nev
 </details>
 </td>
 </tr>
+</table>
+
+<table width="100%">
 <tr>
 <td width="100%">
 <details><summary>🧬 <strong>Threat-informed design: what this version was built against</strong> - the primary sources behind the 0.3.0 work</summary>
@@ -558,6 +585,9 @@ The coverage of this mapping is measured, not asserted: `scripts/threat_feed_che
 </details>
 </td>
 </tr>
+</table>
+
+<table width="100%">
 <tr>
 <td width="100%">
 <a id="dependency-advisories-from-osv"></a>
@@ -584,6 +614,9 @@ The dependency *audit* for typosquats, unpinned ranges and direct URLs is local 
 </details>
 </td>
 </tr>
+</table>
+
+<table width="100%">
 <tr>
 <td width="100%">
 <a id="how-much-protection-does-this-actually-give"></a>
@@ -642,6 +675,9 @@ So it is a strong detector with a narrow containment layer. It works best on cre
 </details>
 </td>
 </tr>
+</table>
+
+<table width="100%">
 <tr>
 <td width="100%">
 <a id="threat-coverage-what-this-stops-and-what-it-does-not"></a>
@@ -671,6 +707,9 @@ Its scope is narrower than an EDR and its evidence is deeper than a linter's: it
 </details>
 </td>
 </tr>
+</table>
+
+<table width="100%">
 <tr>
 <td width="100%">
 <a id="the-12-pillars"></a>
@@ -694,6 +733,9 @@ Its scope is narrower than an EDR and its evidence is deeper than a linter's: it
 </details>
 </td>
 </tr>
+</table>
+
+<table width="100%">
 <tr>
 <td width="100%">
 <a id="enforced-vs-reported"></a>
@@ -735,6 +777,9 @@ Its scope is narrower than an EDR and its evidence is deeper than a linter's: it
 </details>
 </td>
 </tr>
+</table>
+
+<table width="100%">
 <tr>
 <td width="100%">
 <a id="dossiers-and-verification"></a>
@@ -765,6 +810,9 @@ Verification semantics are deliberately strict: a CRLF conversion, a BOM, a miss
 </details>
 </td>
 </tr>
+</table>
+
+<table width="100%">
 <tr>
 <td width="100%">
 <a id="policy-and-the-sign-off-form"></a>
@@ -787,6 +835,9 @@ The parser raises `FormError` with the line number instead of silently ignoring 
 </details>
 </td>
 </tr>
+</table>
+
+<table width="100%">
 <tr>
 <td width="100%">
 <a id="architecture"></a>
@@ -866,6 +917,9 @@ Drop `p13_your_name.py` into tauhaulity/pillars exposing `SPEC = SPEC_BY_KEY["yo
 </details>
 </td>
 </tr>
+</table>
+
+<table width="100%">
 <tr>
 <td width="100%">
 <a id="native-engine-tiers"></a>
@@ -915,6 +969,9 @@ Build artifacts are not shipped: a clean checkout starts on the ctypes tier and 
 </details>
 </td>
 </tr>
+</table>
+
+<table width="100%">
 <tr>
 <td width="100%">
 <details><summary>💻 <strong>Supported operating systems</strong> - Windows and Linux families verified end to end</summary>
@@ -933,6 +990,9 @@ macOS is not supported and is not claimed: the platform probe would classify it 
 </details>
 </td>
 </tr>
+</table>
+
+<table width="100%">
 <tr>
 <td width="100%">
 <a id="verified-test-matrix"></a>
@@ -965,6 +1025,9 @@ python tests/run_all_platforms.py --include-wsl --json
 </details>
 </td>
 </tr>
+</table>
+
+<table width="100%">
 <tr>
 <td width="100%">
 <a id="benchmarks"></a>
@@ -990,6 +1053,9 @@ The native tier earns its place on the entropy path, about 170 times faster, whi
 </details>
 </td>
 </tr>
+</table>
+
+<table width="100%">
 <tr>
 <td width="100%">
 <a id="limitations"></a>
@@ -1008,6 +1074,9 @@ Every item below is a boundary of this version. Where the limit cannot be fixed 
 </details>
 </td>
 </tr>
+</table>
+
+<table width="100%">
 <tr>
 <td width="100%">
 <a id="detection-boundaries"></a>
@@ -1035,6 +1104,9 @@ Every item below is a boundary of this version. Where the limit cannot be fixed 
 </details>
 </td>
 </tr>
+</table>
+
+<table width="100%">
 <tr>
 <td width="100%">
 <a id="operational"></a>
@@ -1053,6 +1125,9 @@ Every item below is a boundary of this version. Where the limit cannot be fixed 
 </details>
 </td>
 </tr>
+</table>
+
+<table width="100%">
 <tr>
 <td width="100%">
 <a id="development"></a>
@@ -1187,6 +1262,9 @@ python -m pytest tests/test_release_artifacts.py
 </details>
 </td>
 </tr>
+</table>
+
+<table width="100%">
 <tr>
 <td width="100%">
 <a id="troubleshooting"></a>
