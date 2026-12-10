@@ -42,9 +42,10 @@ def test_default_router_registry_and_heartbeats() -> None:
         "e04_socket_egress": 9,
         "e05_token_exfil": 8,
         "e06_crypto_resilience": 5,
+        "e07_br_telemetry": 9,
     }
     probes = DEFAULT_ROUTER.check_heartbeats()
-    assert len(probes) == 6
+    assert len(probes) == 7
     for health in probes:
         assert health.status == BridgeStatus.HEALTHY
         assert health.latency_ms >= 0.0

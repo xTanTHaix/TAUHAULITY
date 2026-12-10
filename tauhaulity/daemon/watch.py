@@ -62,6 +62,7 @@ WATCH_RADAR_MAX_TOTAL_BYTES = 8 * 1024 * 1024
 CANARY_KIND = "canary"
 ENTROPY_KIND = "entropy"
 FREEZE_KIND = "freeze"
+BR_TELEMETRY_KIND = "br_telemetry"
 
 #: Backend selector values and the names reported to callers.
 BACKEND_AUTO = "auto"
@@ -1340,6 +1341,221 @@ class EntropyBurstTracker:
         self._items.clear()
 
 
+def _default_port_snapshot() -> Sequence[object]:
+    """Read native socket table entries without spawning external utilities."""
+    try:
+        from tauhaulity.primitives.loader import get_engine
+
+        return get_engine().port_table()
+    except (ImportError, OSError, RuntimeError, ValueError):
+        return ()
+
+
+def _socket_entry_key(entry: object) -> tuple[str, str]:
+    """Normalize a port-table entry into ``(stable_key, destination_label)``."""
+    if isinstance(entry, dict):
+        proto = str(entry.get("protocol", "tcp"))
+        endpoint = str(entry.get("endpoint", ""))
+        pid = int(entry.get("pid", 0) or 0)
+        state = str(entry.get("state", ""))
+    else:
+        proto = str(getattr(entry, "protocol", "tcp"))
+        endpoint = str(getattr(entry, "endpoint", ""))
+        pid = int(getattr(entry, "pid", 0) or 0)
+        state = str(getattr(entry, "state", ""))
+    key = f"{proto}|{endpoint}|{pid}|{state}"
+    dest = f"{endpoint}(pid={pid})" if endpoint else f"pid={pid}"
+    return key, dest
+
+
+class BrWatchTelemetry:
+    """Optional BR telemetry helper bridging socket-table deltas to WatchEvent emissions.
+
+    Pipes live socket-table deltas into ``TrafficAnalyzer.record_packet()`` and
+    subscribes to ``CyberDefenseBridge`` alert callbacks to emit structured
+    ``WatchEvent(kind="br_telemetry", ...)`` observations under ``threading.Event``
+    stop control.
+    """
+
+    def __init__(
+        self,
+        *,
+        bridge: object | None = None,
+        on_event: Callable[[WatchEvent], None] | None = None,
+        port_provider: Callable[[], Sequence[object]] | None = None,
+        poll_interval_s: float = 0.25,
+    ) -> None:
+        interval = _validate_interval(poll_interval_s)
+        if on_event is not None and not callable(on_event):
+            raise ValueError("on_event must be callable or None")
+        if port_provider is not None and not callable(port_provider):
+            raise ValueError("port_provider must be callable or None")
+
+        if bridge is None:
+            from tauhaulity.br.br_system import CyberDefenseBridge
+
+            bridge = CyberDefenseBridge()
+
+        self.bridge = bridge
+        self._on_event = on_event
+        self._port_provider = port_provider or _default_port_snapshot
+        self._poll_interval_s = interval
+        self._lock = threading.RLock()
+        self._stop_event = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._running = False
+        self._initialized = False
+        self._last_snapshot: set[str] = set()
+        self._emitted = 0
+
+        self.bridge.bridge_interface.register_callback("alert", self._handle_bridge_alert)
+
+    @property
+    def emitted_count(self) -> int:
+        """Number of ``br_telemetry`` WatchEvents delivered."""
+        with self._lock:
+            return self._emitted
+
+    @property
+    def is_running(self) -> bool:
+        """True while the background socket-delta polling thread is active."""
+        with self._lock:
+            return self._running
+
+    def set_on_event(self, callback: Callable[[WatchEvent], None] | None) -> None:
+        """Attach or replace the WatchEvent sink callback."""
+        if callback is not None and not callable(callback):
+            raise ValueError("callback must be callable or None")
+        with self._lock:
+            self._on_event = callback
+
+    def _handle_bridge_alert(self, payload: dict[str, object]) -> None:
+        """Translate a CyberDefenseBridge alert callback into a WatchEvent."""
+        severity = str(payload.get("severity", "info"))
+        source = str(payload.get("source", "br_system"))
+        raw_data = payload.get("data")
+        data = raw_data if isinstance(raw_data, dict) else {}
+        dest = str(data.get("destination") or source)
+        delta_count = data.get("delta_count")
+        extra = f" delta={delta_count}" if delta_count is not None else ""
+        detail = f"br_telemetry severity={severity} source={source}{extra}"
+        event = WatchEvent(BR_TELEMETRY_KIND, dest, detail, _utc_now())
+        with self._lock:
+            sink = self._on_event
+            self._emitted += 1
+        _emit(event, sink)
+
+    def ingest_socket_table(
+        self,
+        entries: Sequence[object],
+        *,
+        now: float | None = None,
+    ) -> int:
+        """Diff ``entries`` against the previous socket table and feed TrafficAnalyzer."""
+        ts = time.time() if now is None else float(now)
+        normalized: dict[str, str] = {}
+        for entry in entries:
+            key, dest = _socket_entry_key(entry)
+            normalized[key] = dest
+        current_keys = set(normalized.keys())
+
+        with self._lock:
+            if not self._initialized:
+                self._last_snapshot = current_keys
+                self._initialized = True
+                baseline_count = len(current_keys)
+                self.bridge.traffic_analyzer.record_packet(ts, baseline_count, "socket-baseline")
+                return 0
+            added = sorted(current_keys - self._last_snapshot)
+            self._last_snapshot = current_keys
+
+        delta_count = len(added)
+        destination = normalized[added[0]] if added else "socket-steady"
+        self.bridge.traffic_analyzer.record_packet(ts, delta_count, destination)
+
+        if delta_count > 0:
+            stats = self.bridge.traffic_analyzer.get_statistics()
+            anomalies = stats.get("anomalies") or []
+            latest_index = int(stats.get("packet_count", 0)) - 1
+            if stats.get("is_anomalous") and any(
+                int(item.get("index", -1)) == latest_index
+                for item in anomalies
+                if isinstance(item, dict)
+            ):
+                self.bridge.handle_alert(
+                    "high",
+                    "watch.socket_delta",
+                    {
+                        "size": None,
+                        "delta_count": delta_count,
+                        "destination": destination,
+                    },
+                )
+        return delta_count
+
+    def poll_once(self) -> int:
+        """Read one socket-table snapshot and ingest its delta."""
+        try:
+            entries = self._port_provider()
+        except (OSError, RuntimeError, ValueError):
+            return 0
+        return self.ingest_socket_table(entries)
+
+    def _run_loop(self, stop_event: threading.Event) -> None:
+        try:
+            while not stop_event.wait(timeout=self._poll_interval_s):
+                self.poll_once()
+        finally:
+            with self._lock:
+                if self._thread is threading.current_thread():
+                    self._running = False
+                    self._thread = None
+
+    def start(self) -> None:
+        """Start the background socket-delta telemetry thread idempotently."""
+        with self._lock:
+            if self._running:
+                return
+            stop_event = threading.Event()
+            self._stop_event = stop_event
+            self._running = True
+            thread = threading.Thread(
+                target=self._run_loop,
+                args=(stop_event,),
+                name="tauhaulity-br-watch",
+                daemon=True,
+            )
+            self._thread = thread
+            thread.start()
+
+    def stop(self, timeout_s: float = 1.0) -> bool:
+        """Signal the telemetry thread to stop immediately and join cleanly."""
+        with self._lock:
+            self._running = False
+            self._stop_event.set()
+            thread = self._thread
+            self._thread = None
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=max(0.0, float(timeout_s)))
+        return not (thread is not None and thread.is_alive())
+
+
+def attach_br_telemetry(
+    *,
+    bridge: object | None = None,
+    on_event: Callable[[WatchEvent], None] | None = None,
+    port_provider: Callable[[], Sequence[object]] | None = None,
+    poll_interval_s: float = 0.25,
+) -> BrWatchTelemetry:
+    """Create a configured ``BrWatchTelemetry`` adapter for the watch loop."""
+    return BrWatchTelemetry(
+        bridge=bridge,
+        on_event=on_event,
+        port_provider=port_provider,
+        poll_interval_s=poll_interval_s,
+    )
+
+
 def watch_loop(
     root: Path,
     *,
@@ -1350,6 +1566,7 @@ def watch_loop(
     stop: object | None = None,
     backend: str = BACKEND_AUTO,
     on_backend: Callable[[str], None] | None = None,
+    br_telemetry: bool | BrWatchTelemetry = False,
 ) -> int:
     """Watch a project for canary, entropy and freeze events until stopped.
 
@@ -1420,7 +1637,7 @@ def watch_loop(
         try:
             implementation.start()
             started = True
-        except (OSError, RuntimeError) as exc:
+        except (OSError, RuntimeError):
             # A polling backend that cannot even snapshot still runs: the loop
             # then reports nothing until the tree becomes readable.
             backend_name = POLLING_BACKEND_NAME
@@ -1449,6 +1666,21 @@ def watch_loop(
     dedupe: dict[tuple[str, str, str], float] = {}
     emitted = 0
     last_radar = float("-inf")
+    active_telemetry: BrWatchTelemetry | None = None
+    owns_telemetry = False
+    if isinstance(br_telemetry, BrWatchTelemetry):
+        active_telemetry = br_telemetry
+        if on_event is not None:
+            active_telemetry.set_on_event(on_event)
+        active_telemetry.start()
+        owns_telemetry = True
+    elif br_telemetry is True:
+        active_telemetry = attach_br_telemetry(
+            on_event=on_event,
+            poll_interval_s=min(interval, 0.25),
+        )
+        active_telemetry.start()
+        owns_telemetry = True
 
     try:
         while True:
@@ -1573,8 +1805,15 @@ def watch_loop(
                             on_event,
                         )
     finally:
+        if active_telemetry is not None and owns_telemetry:
+            try:
+                active_telemetry.stop(timeout_s=0.5)
+            except (OSError, RuntimeError):
+                pass
         try:
             implementation.stop()
         except (OSError, RuntimeError):
             pass
+    if active_telemetry is not None:
+        emitted += active_telemetry.emitted_count
     return emitted

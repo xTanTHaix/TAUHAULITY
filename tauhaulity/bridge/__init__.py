@@ -9,6 +9,7 @@ from tauhaulity.bridge.e03_pypi_confusion import PypiConfusionBridge
 from tauhaulity.bridge.e04_socket_egress import SocketEgressBridge
 from tauhaulity.bridge.e05_token_exfil import TokenExfilBridge
 from tauhaulity.bridge.e06_crypto_resilience import CryptoResilienceBridge
+from tauhaulity.bridge.e07_br_telemetry import BrTelemetryBridge
 from tauhaulity.bridge.router import BridgeRouter, merge_finding_evidence
 
 
@@ -22,6 +23,7 @@ def create_default_router() -> BridgeRouter:
             SocketEgressBridge(),
             TokenExfilBridge(),
             CryptoResilienceBridge(),
+            BrTelemetryBridge(),
         )
     )
 
@@ -29,6 +31,7 @@ def create_default_router() -> BridgeRouter:
 DEFAULT_ROUTER: BridgeRouter = create_default_router()
 
 __all__ = [
+    "BrTelemetryBridge",
     "BridgeHealth",
     "BridgeModule",
     "BridgeResult",

@@ -72,7 +72,7 @@ python dist/tauhaulity.pyz setup .
 python dist/tauhaulity.pyz
 ```
 
-The zipapp is a single ~558 KB self-sealed file built from this package; it runs on any CPython 3.12+ without a virtual environment, a package manager or network access.
+The zipapp is a single ~611 KB self-sealed file built from this package; it runs on any CPython 3.12+ without a virtual environment, a package manager or network access.
 
 ### Route B: install the built wheel
 
@@ -80,14 +80,14 @@ The repository ships its bit-for-bit reproducible release artifacts in `dist/`, 
 
 ```console
 python scripts/build_release.py              # rebuilds wheel + zipapp + sbom.cdx.json + SHA256SUMS
-python -m pip install dist/tauhaulity-0.6.0a2-py3-none-any.whl
+python -m pip install dist/tauhaulity-0.6.0-py3-none-any.whl
 tauhaulity setup .
 tauhaulity
 ```
 
 ```console
 # an isolated install, if you prefer one:
-pipx install dist/tauhaulity-0.6.0a2-py3-none-any.whl
+pipx install dist/tauhaulity-0.6.0-py3-none-any.whl
 ```
 
 `dist/SHA256SUMS` covers the wheel, zipapp and CycloneDX 1.5 SBOM (`dist/sbom.cdx.json`), and `tests/test_release_artifacts.py` re-verifies bit-for-bit reproducibility, every PEP 427 RECORD digest, the embedded `self_guard` manifest, `doctor --verify-self --strict`, and an end-to-end zipapp scan on each run.
@@ -1141,7 +1141,7 @@ Every item below is a boundary of this version. Where the limit cannot be fixed 
 | Test suite | 25,409 lines across 86 files (78 test modules, plus conftest, the matrix runner and the corpora) |
 | Generator and hook scripts | 4,874 lines across 10 files (demo assets, security assessment, threat-feed check, false-positive probe, hook dispatcher, release builders) |
 | Generated assets | 4 generated files in `docs/` (the session SVG, the scorecard and architecture diagrams and the demo source transcript), rewritten by one command; the hero illustration, circuit specs and cached threat-feed sample are checked in as-is |
-| Repository | `dist/` (0.6.0a2 wheel, zipapp, sbom.cdx.json, SHA256SUMS) and `docs/` are bit-for-bit reproducible |
+| Repository | `dist/` (0.6.0 wheel, zipapp, sbom.cdx.json, SHA256SUMS) and `docs/` are bit-for-bit reproducible |
 | Rust crate | 1,265 lines across 8 files, zero external crates |
 | Build and matrix scripts | 517 lines across 3 files (release builder, zipapp builder, matrix runner) |
 
@@ -1254,8 +1254,8 @@ python -m pytest tests/test_release_artifacts.py
 
 | Artifact | Size | Purpose |
 |---|---|---|
-| `dist/tauhaulity-0.6.0a2-py3-none-any.whl` | ~602 KB | Installable distribution with embedded self-manifest and `tauhaulity` console script |
-| `dist/tauhaulity.pyz` | ~558 KB | Single self-sealed file, no install, runs on any CPython 3.12+ |
+| `dist/tauhaulity-0.6.0-py3-none-any.whl` | ~655 KB | Installable distribution with embedded self-manifest and `tauhaulity` console script |
+| `dist/tauhaulity.pyz` | ~611 KB | Single self-sealed file, no install, runs on any CPython 3.12+ |
 | `dist/sbom.cdx.json` | ~3.5 KB | Deterministic CycloneDX 1.5 SBOM (zero third-party runtime deps) |
 | `dist/SHA256SUMS` | - | Checksums covering wheel, zipapp and SBOM |
 
@@ -1293,6 +1293,22 @@ python -m pytest tests/test_release_artifacts.py
 ## 📜 Changelog
 
 <table width="100%">
+<tr>
+<td colspan="2" valign="top">
+<details>
+<summary><strong>0.6.0 (v0.6.0)</strong></summary>
+
+**Stable GA release: Zero-crate Rust & Python Hybrid Post-Quantum Cryptography (`FIPS 202/203/204/205`, `RFC 7748/8032`, `AES-256-GCM`), strict constant-time AND `sig_gate`, portable `.taupack` offline bundles, additive CNSA 2.0 dossier dual-stamp trailers, `e07_br_telemetry` bridge + daemon/MCP/CLI UX profiles, blocking security CI gates with hash-pinned Linux tooling, and full Windows/Linux parity**
+
+- **Zero-crate Rust + Python `LIB Circuit` Hybrid PQC Core (`rust_silicon_shield/src/circuit/` & `tauhaulity/circuit/`):** Implements FIPS 202 `Keccak`/`SHA3-256`/`SHA3-512`/`SHAKE128`/`SHAKE256`, constant-time algebraic `GF(2^8)` FIPS 197 + NIST SP 800-38D `AES-256-GCM` (suite `0x0002`, zero lookup tables), RFC 7748 `X25519` (rejecting all low-order points), RFC 8032 `Ed25519` (canonical `y < p` and `S < L` malleability rejection), FIPS 203 `ML-KEM-1024` (strict `< 3329` modulus check & constant-time implicit rejection), FIPS 204 `ML-DSA-87` (constant-time Barrett reduction & heap-zeroized signing), FIPS 205 `SLH-DSA-SHA2-128s`, and `dudect` Welch t-test constant-time auditing — exporting 29 bounds-checked C-ABI symbols with byte-for-byte pure-Python stdlib parity (`_native_abi.py`).
+- **Strict AND Hybrid Signature Gate (`tauhaulity.circuit.sig_gate`) & Portable `.taupack` (`tauhaulity.tools.taupack`):** Adds unconditional non-short-circuiting `Ed25519 + SLH-DSA-SHA2-128s / ML-DSA-87` AND verification, full `seal_hybrid_envelope`/`open_hybrid_envelope` across both `0x0001` (`XChaCha20-Poly1305`) and `0x0002` (`AES-256-GCM`), `tauhaulity pack build|verify|import` (with atomic `0o600`/`O_NOFOLLOW` key & file writes, bounded zlib decompression, expiry enforcement, and anti-downgrade policy checks), and opt-in `CIRC`-encrypted snapshots in `daemon/undo_store.py`.
+- **Additive CNSA 2.0 Dossier Dual-Stamp Trailers (`tauhaulity.dossier.{integrity,verify}`):** Appends `sha512` + `hmac512` (and optional FIPS 205 `SLH-DSA-SHA2-128s` `pqc_sig`) alongside backwards-compatible `sha256` + `hmac`, failing closed on any digest mismatch, stripped `pqc_sig`, or unsupported `.json` PQC verification request.
+- **Full Runtime Wiring (`e07_br_telemetry`, Daemon/MCP/e02-e06 & UX Profiles):** Registers `BrTelemetryBridge` (`e07_br_telemetry`, 7/7 built-in bridges), routes `tauhaulity.br` through `HKDF-SHA-512` + `XChaCha20-Poly1305`, upgrades `e02..e06`, integrates BR telemetry into `daemon/watch.py`, `mcp/hooks.py`, and `doctor.py`, adds `audit --profile quick|strict|ci`, and expands `self_guard/bytecode_audit.py` across all Phase 3 entry points and cross-module bindings.
+- **Phase 4 CI Hardening & Verification:** Fixes Windows/WSL `bash.exe` path translation in `tests/test_tools_shim.py` (`0 failed` on Windows), adds hash-pinned `.github/requirements-ci-linux.txt` (`--require-hashes`), graduates deterministic checks in `.github/workflows/security.yml` to blocking PR gates, adds `tests/test_slh_dsa.py`, `tests/test_lib_circuit.py`, `tests/test_offline_packs.py`, `tests/test_online_replay.py`, and `tests/test_adversarial_phase3.py`, refreshes the hero banner (`docs/TAUHAULITY_Shield_Banner.png`), and ships bit-for-bit reproducible `0.6.0` wheel, zipapp, CycloneDX 1.5 SBOM, and SLSA attestations.
+
+</details>
+</td>
+</tr>
 <tr>
 <td width="50%" valign="top">
 <details>

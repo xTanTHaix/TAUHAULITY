@@ -16,6 +16,9 @@ KEY_SIZE: Final[int] = 32
 XNONCE_SIZE: Final[int] = 24
 IETF_NONCE_SIZE: Final[int] = 12
 TAG_SIZE: Final[int] = 16
+AES256_GCM_KEY_SIZE: Final[int] = 32
+AES256_GCM_NONCE_SIZE: Final[int] = 12
+AES256_GCM_TAG_SIZE: Final[int] = 16
 
 _MASK32: Final[int] = 0xFFFFFFFF
 _SIGMA: Final[tuple[int, int, int, int]] = (
@@ -385,3 +388,55 @@ def xchacha20_poly1305_open(
             checked_aad,
         )
     return xchacha20_poly1305_open_python(checked_key, checked_nonce, checked_ct_tag, checked_aad)
+
+
+def aes256_gcm_seal(
+    key: bytes,
+    nonce: bytes,
+    plaintext: bytes,
+    aad: bytes = b"",
+) -> bytes:
+    """Seal ``plaintext`` and ``aad`` under FIPS 197 / SP 800-38D AES-256-GCM.
+
+    Dispatches to the verified Rust native core when available, otherwise falls
+    back to the pure-Python stdlib implementation.
+
+    Args:
+        key: 32-byte AES-256 symmetric key.
+        nonce: 12-byte (96-bit) GCM nonce.
+        plaintext: Arbitrary plaintext bytes.
+        aad: Optional additional authenticated data bytes.
+
+    Returns:
+        ``ciphertext || tag`` of length ``len(plaintext) + 16``.
+    """
+
+    from tauhaulity.circuit._native_abi import aes256_gcm_seal as _abi_aes_seal
+
+    return _abi_aes_seal(key, nonce, plaintext, aad)
+
+
+def aes256_gcm_open(
+    key: bytes,
+    nonce: bytes,
+    ciphertext_and_tag: bytes,
+    aad: bytes = b"",
+) -> bytes:
+    """Authenticate and decrypt AES-256-GCM ciphertext + 16-byte tag fail-closed.
+
+    Args:
+        key: 32-byte AES-256 symmetric key.
+        nonce: 12-byte (96-bit) GCM nonce.
+        ciphertext_and_tag: Ciphertext bytes followed by a 16-byte GHASH tag.
+        aad: Optional additional authenticated data bytes.
+
+    Returns:
+        Authenticated plaintext bytes.
+
+    Raises:
+        AeadAuthenticationError: If ciphertext is truncated or tag verification fails.
+    """
+
+    from tauhaulity.circuit._native_abi import aes256_gcm_open as _abi_aes_open
+
+    return _abi_aes_open(key, nonce, ciphertext_and_tag, aad)

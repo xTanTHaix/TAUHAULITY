@@ -1064,6 +1064,12 @@ class ShieldEngine:
 
         return bool(self._lib is not None and self._has_circuit_symbols)
 
+    def get_native_library(self) -> ctypes.CDLL | None:
+        """Return the already-verified loaded native cdylib handle, or None on fallback tiers."""
+
+        lib = self._lib
+        return lib if isinstance(lib, ctypes.CDLL) else None
+
     def sha512(self, data: bytes) -> bytes:
         """Return the 64-byte RFC 6234 SHA-512 digest via native Rust core or hashlib fallback."""
 
@@ -1493,6 +1499,12 @@ def get_engine() -> ShieldEngine:
             except Exception as exc:
                 _ENGINE = _emergency_engine(exc)
         return _ENGINE
+
+
+def get_native_cdylib() -> ctypes.CDLL | None:
+    """Return the process-wide verified native cdylib handle, or None on fallback tiers."""
+
+    return get_engine().get_native_library()
 
 
 def _reset_engine() -> None:

@@ -11,6 +11,7 @@ host, so the suite runs unchanged on Windows and inside WSL.
 from __future__ import annotations
 
 import os
+import shlex
 import shutil
 import subprocess
 from pathlib import Path
@@ -22,22 +23,88 @@ from tauhaulity.tools import shim
 OVERRIDE_NOTE = "# OVERRIDE:"
 
 
+def _is_wsl_bash(binary: str) -> bool:
+    """Return True when ``binary`` resolves to the Windows WSL bash launcher."""
+    if os.name != "nt":
+        return False
+    wsl_suffixes = (
+        os.path.normcase(r"\system32\bash.exe"),
+        os.path.normcase(r"\sysnative\bash.exe"),
+    )
+    for raw in (os.path.abspath(binary), os.path.realpath(binary)):
+        norm = os.path.normcase(raw)
+        if any(norm.endswith(suffix) for suffix in wsl_suffixes):
+            return True
+    return False
+
+
+def _win_to_wsl_fallback(path: Path) -> str:
+    """Fallback Windows-to-WSL mount path translation when ``wslpath`` is absent."""
+    resolved = path.resolve()
+    posix = resolved.as_posix()
+    drive = resolved.drive
+    if len(drive) >= 2 and drive[1] == ":" and drive[0].isalpha():
+        return f"/mnt/{drive[0].lower()}{posix[2:]}"
+    return posix
+
+
+def _to_wsl_path(binary: str, path: Path) -> str:
+    """Translate a Windows path into a WSL POSIX path via ``wslpath -u`` with fallback.
+
+    Note that Windows ``System32\\bash.exe -c`` does not forward extra positional
+    arguments after the command string, so the target path is shell-quoted
+    directly inside the ``wslpath -u`` invocation.
+    """
+    resolved = path.resolve()
+    try:
+        probe = subprocess.run(
+            [binary, "-c", f"wslpath -u {shlex.quote(str(resolved))}"],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return _win_to_wsl_fallback(resolved)
+    translated = probe.stdout.strip()
+    if probe.returncode == 0 and translated:
+        return translated
+    return _win_to_wsl_fallback(resolved)
+
+
 def _bash_candidates() -> list[str]:
     """Return plausible bash executables, most portable first.
 
-    On Windows plain "bash" is the WSL launcher and it fails when the default
-    distribution has no bash, so the Git for Windows installation is probed too.
+    On Windows, plain ``bash`` on ``PATH`` is often ``System32\\bash.exe`` (the
+    WSL launcher), which expects Linux mount paths rather than ``C:/...`` paths.
+    Prefer native Git for Windows ``bash.exe`` installations ahead of the WSL
+    launcher, keeping the WSL launcher as a supported fallback.
     """
 
-    candidates: list[str] = []
+    raw_candidates: list[str] = []
     on_path = shutil.which("bash")
-    if on_path:
-        candidates.append(on_path)
-    program_files = os.environ.get("ProgramFiles")
-    if program_files:
-        candidates.append(os.path.join(program_files, "Git", "bin", "bash.exe"))
-        candidates.append(os.path.join(program_files, "Git", "usr", "bin", "bash.exe"))
-    return candidates
+    if os.name == "nt":
+        if on_path and not _is_wsl_bash(on_path):
+            raw_candidates.append(on_path)
+        for env_var in ("ProgramFiles", "ProgramFiles(x86)"):
+            program_files = os.environ.get(env_var)
+            if program_files:
+                raw_candidates.append(os.path.join(program_files, "Git", "bin", "bash.exe"))
+                raw_candidates.append(
+                    os.path.join(program_files, "Git", "usr", "bin", "bash.exe")
+                )
+        if on_path and _is_wsl_bash(on_path):
+            raw_candidates.append(on_path)
+    elif on_path:
+        raw_candidates.append(on_path)
+
+    deduped: list[str] = []
+    seen: set[str] = set()
+    for candidate in raw_candidates:
+        key = os.path.normcase(os.path.abspath(candidate))
+        if key not in seen:
+            seen.add(key)
+            deduped.append(candidate)
+    return deduped
 
 
 def _bash() -> str | None:
@@ -65,11 +132,26 @@ def _powershell() -> str | None:
     return shutil.which("pwsh") or shutil.which("powershell")
 
 
-def _bash_syntax(path: Path) -> subprocess.CompletedProcess[str]:
-    binary = _bash()
-    assert binary is not None
+def _bash_syntax(path: Path, *, binary: str | None = None) -> subprocess.CompletedProcess[str]:
+    resolved_binary = binary if binary is not None else _bash()
+    assert resolved_binary is not None
+    if _is_wsl_bash(resolved_binary):
+        target = _to_wsl_path(resolved_binary, path)
+        # Windows text writes default to CRLF while Linux bash inside WSL
+        # rejects bare carriage returns; strip CR with pipefail enabled so
+        # missing files and real syntax errors still fail deterministically.
+        return subprocess.run(
+            [
+                resolved_binary,
+                "-c",
+                f"set -o pipefail; tr -d '\\r' < {shlex.quote(target)} | bash -n",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
     return subprocess.run(
-        [binary, "-n", path.as_posix()], capture_output=True, text=True, timeout=120
+        [resolved_binary, "-n", path.as_posix()], capture_output=True, text=True, timeout=120
     )
 
 
@@ -299,3 +381,38 @@ def test_install_never_writes_outside_home(tmp_path: Path) -> None:
 
 def test_shell_from_environment_returns_a_supported_shell() -> None:
     assert shim.shell_from_environment() in shim.SUPPORTED_SHELLS
+
+
+def test_windows_prefers_git_bash_ahead_of_wsl_launcher(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    if os.name != "nt":
+        assert _is_wsl_bash("/usr/bin/bash") is False
+        return
+    wsl_launcher = r"C:\Windows\System32\bash.exe"
+    assert _is_wsl_bash(wsl_launcher) is True
+    assert _is_wsl_bash(r"C:\Program Files\Git\bin\bash.exe") is False
+    monkeypatch.setattr(shutil, "which", lambda _name: wsl_launcher)
+    monkeypatch.setenv("ProgramFiles", r"C:\Program Files")
+    candidates = _bash_candidates()
+    git_bash = os.path.join(r"C:\Program Files", "Git", "bin", "bash.exe")
+    assert candidates.index(git_bash) < candidates.index(wsl_launcher)
+
+
+def test_wsl_bash_syntax_translates_windows_path(tmp_path: Path) -> None:
+    if os.name != "nt":
+        return
+    fallback = _win_to_wsl_fallback(tmp_path / "shim.bash")
+    assert fallback.startswith("/mnt/")
+    assert fallback.endswith("/shim.bash")
+
+    wsl_candidate = next((c for c in _bash_candidates() if _is_wsl_bash(c)), None)
+    if not wsl_candidate or not os.path.isfile(wsl_candidate):
+        return
+    probe = subprocess.run([wsl_candidate, "-c", "exit 0"], capture_output=True, timeout=120)
+    if probe.returncode != 0:
+        return
+    path = tmp_path / "shim.bash"
+    path.write_text(shim.shim_script("bash", root=tmp_path, python="python3"), encoding="utf-8")
+    completed = _bash_syntax(path, binary=wsl_candidate)
+    assert completed.returncode == 0, completed.stderr

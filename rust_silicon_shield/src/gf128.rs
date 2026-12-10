@@ -2,6 +2,9 @@
 
 const R_POLY: u128 = 0xE1u128 << 120;
 
+/// Maximum AAD byte length permitted by NIST SP 800-38D (`(2^64 - 1)` bits = `2^61 - 1` bytes).
+pub const MAX_GCM_AAD_LEN: u64 = (1u64 << 61) - 1;
+
 /// Multiply two 128-bit elements in GF(2^128) modulo x^128 + x^7 + x^2 + x + 1
 /// using NIST big-endian bit ordering (MSB of byte 0 = x^0).
 pub fn gf128_mul(x: u128, y: u128) -> u128 {

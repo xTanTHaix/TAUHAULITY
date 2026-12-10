@@ -97,6 +97,12 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="require a sealed self-manifest even in a source checkout",
     )
+    audit.add_argument(
+        "--profile",
+        choices=("quick", "strict", "ci"),
+        default=None,
+        help="preset scan profile: quick (fast/no-repro), strict (deep+strict-self), or ci (json/no-repro)",
+    )
 
     undo = subparsers.add_parser("undo", help="list or restore files captured by the undo net")
     undo.add_argument("--root", default=".")
@@ -285,12 +291,70 @@ def build_parser() -> argparse.ArgumentParser:
     bench.add_argument("--runs", type=int, default=3)
     bench.add_argument("--json", action="store_true")
 
+    pack = subparsers.add_parser("pack", help="build, verify, or import signed hybrid-PQC .taupack archives")
+    pack_sub = pack.add_subparsers(dest="pack_action")
+
+    pack_build_cmd = pack_sub.add_parser("build", help="create an encrypted and signed .taupack archive")
+    pack_build_cmd.add_argument("src_dir", help="source directory to package")
+    pack_build_cmd.add_argument("--out", required=True, help="destination .taupack archive path")
+    pack_build_cmd.add_argument("--recipient-x25519-pk", default=None, help="path to recipient X25519 public key file")
+    pack_build_cmd.add_argument("--recipient-mlkem-pk", default=None, help="path to recipient ML-KEM-1024 public key file")
+    pack_build_cmd.add_argument("--sign-ed25519-sk", default=None, help="optional path to signer Ed25519 secret key file")
+    pack_build_cmd.add_argument("--sign-pqc-sk", default=None, help="optional path to signer PQC secret key file")
+    pack_build_cmd.add_argument("--pqc-alg", default="SLH-DSA-SHA2-128s", help="PQC signature algorithm")
+    pack_build_cmd.add_argument("--generate-keys", default=None, help="optional directory to write freshly generated keypair files")
+    pack_build_cmd.add_argument("--json", action="store_true")
+
+    pack_verify_cmd = pack_sub.add_parser("verify", help="verify a .taupack archive header and signatures")
+    pack_verify_cmd.add_argument("archive", help="path to .taupack archive")
+    pack_verify_cmd.add_argument("--recipient-x25519-sk", required=True, help="path to recipient X25519 secret key file")
+    pack_verify_cmd.add_argument("--recipient-mlkem-sk", required=True, help="path to recipient ML-KEM-1024 secret key file")
+    pack_verify_cmd.add_argument("--sign-ed25519-pk", required=True, help="path to signer Ed25519 public key file")
+    pack_verify_cmd.add_argument("--sign-pqc-pk", required=True, help="path to signer PQC public key file")
+    pack_verify_cmd.add_argument(
+        "--pqc-alg",
+        default=None,
+        help="expected PQC signature algorithm (default: accept any approved PQC algorithm)",
+    )
+    pack_verify_cmd.add_argument("--require-dual-signature", action="store_true", default=True)
+    pack_verify_cmd.add_argument("--json", action="store_true")
+
+    pack_import_cmd = pack_sub.add_parser("import", help="decrypt and extract a verified .taupack archive")
+    pack_import_cmd.add_argument("archive", help="path to .taupack archive")
+    pack_import_cmd.add_argument("--dest", required=True, help="destination directory for extracted contents")
+    pack_import_cmd.add_argument("--recipient-x25519-sk", required=True, help="path to recipient X25519 secret key file")
+    pack_import_cmd.add_argument("--recipient-mlkem-sk", required=True, help="path to recipient ML-KEM-1024 secret key file")
+    pack_import_cmd.add_argument("--sign-ed25519-pk", required=True, help="path to signer Ed25519 public key file")
+    pack_import_cmd.add_argument("--sign-pqc-pk", required=True, help="path to signer PQC public key file")
+    pack_import_cmd.add_argument(
+        "--pqc-alg",
+        default=None,
+        help="expected PQC signature algorithm (default: accept any approved PQC algorithm)",
+    )
+    pack_import_cmd.add_argument("--require-dual-signature", action="store_true", default=True)
+    pack_import_cmd.add_argument("--json", action="store_true")
+
     return parser
+
+
+def apply_audit_profile(args: argparse.Namespace) -> None:
+    """Apply preset CLI profile overrides onto parsed ``audit`` arguments."""
+    profile = getattr(args, "profile", None)
+    if profile == "quick":
+        args.no_repro = True
+        args.deep = False
+    elif profile == "strict":
+        args.deep = True
+        args.strict_self = True
+    elif profile == "ci":
+        args.no_repro = True
+        args.json = True
 
 
 def command_audit(args: argparse.Namespace) -> int:
     """Run a scan, print the pillar matrix and return a CI friendly code."""
 
+    apply_audit_profile(args)
     formats = tuple(part.strip() for part in str(args.export).split(",") if part.strip())
     if not formats:
         return _error("no export formats requested")
@@ -1402,7 +1466,9 @@ def command_shield(args: argparse.Namespace) -> int:
     scope = "this process and its Python children" if args.children else "this process"
     print(f"shield: {'enforcing' if policy.enforce else 'watching'} {argv[0]}, scope {scope}, allowlist {policy.allowlist}")
     try:
-        completed = subprocess.run([sys.executable, "-c", wrapper, argv[0], *argv[1:]], env=env, check=False)
+        completed = subprocess.run(  # noqa: S603 - explicit user-invoked command under interpreter guard
+            [sys.executable, "-c", wrapper, argv[0], *argv[1:]], env=env, check=False
+        )
     finally:
         if shim_dir is not None:
             _bootstrap.cleanup(shim_dir)
@@ -1418,8 +1484,7 @@ def command_vulns(args: argparse.Namespace) -> int:
     project is clean.
     """
 
-    from tauhaulity.tools.osv_client import OsvUnavailable, declared_dependencies, load_cache, query, save_cache
-    from tauhaulity.tools.osv_client import OsvReport
+    from tauhaulity.tools.osv_client import OsvReport, declared_dependencies, load_cache, query, save_cache
 
     root = Path(args.path).resolve()
     if not root.is_dir():
@@ -1564,6 +1629,180 @@ def command_honeytoken(args: argparse.Namespace) -> int:
         return _error(str(exc))
 
 
+def _read_pack_key_file(raw_path: str | None, flag_name: str) -> bytes | None:
+    """Read raw key bytes from a file path; never accepts secrets directly on argv."""
+    if raw_path is None:
+        return None
+    candidate = Path(raw_path)
+    if not candidate.is_file():
+        raise ValueError(f"{flag_name} file not found: {candidate}")
+    data = candidate.read_bytes()
+    if not data:
+        raise ValueError(f"{flag_name} file is empty: {candidate}")
+    return data
+
+
+def _serialize_pack_result(result: object) -> dict[str, object]:
+    """Convert a dataclass, mapping, or object returned by taupack into a JSON-safe dict."""
+    if isinstance(result, dict):
+        return {str(k): v for k, v in result.items()}
+    try:
+        return asdict(result)  # type: ignore[arg-type]
+    except TypeError:
+        return {
+            key: getattr(result, key)
+            for key in dir(result)
+            if not key.startswith("_") and not callable(getattr(result, key))
+        }
+
+
+def command_pack(args: argparse.Namespace) -> int:
+    """Dispatch ``tauhaulity pack build|verify|import`` cleanly via lazy import."""
+    action = getattr(args, "pack_action", None)
+    if action not in {"build", "verify", "import"}:
+        return _error("pack requires a subcommand: build, verify, or import")
+
+    from tauhaulity.tools import taupack
+
+    if action == "build":
+        src_dir = Path(args.src_dir).resolve()
+        if not src_dir.is_dir():
+            return _error(f"pack build source is not a directory: {src_dir}")
+        out_path = Path(args.out)
+
+        gen_dir_raw = getattr(args, "generate_keys", None)
+        gen_info: dict[str, str] | None = None
+        if gen_dir_raw:
+            try:
+                gen_info = taupack.generate_pack_keys(Path(gen_dir_raw), pqc_alg=str(args.pqc_alg))
+            except (taupack.TauPackError, OSError, ValueError) as exc:
+                return _error(str(exc))
+            if args.recipient_x25519_pk is None:
+                args.recipient_x25519_pk = gen_info["recipient_x25519_pk"]
+            if args.recipient_mlkem_pk is None:
+                args.recipient_mlkem_pk = gen_info["recipient_mlkem_pk"]
+            if args.sign_ed25519_sk is None:
+                args.sign_ed25519_sk = gen_info["sign_ed25519_sk"]
+            if args.sign_pqc_sk is None:
+                args.sign_pqc_sk = gen_info["sign_pqc_sk"]
+
+        if not args.recipient_x25519_pk or not args.recipient_mlkem_pk:
+            return _error("pack build requires --recipient-x25519-pk and --recipient-mlkem-pk")
+        if not args.sign_ed25519_sk or not args.sign_pqc_sk:
+            return _error("pack build requires --sign-ed25519-sk and --sign-pqc-sk (or --generate-keys)")
+
+        try:
+            rx25519 = _read_pack_key_file(args.recipient_x25519_pk, "--recipient-x25519-pk")
+            rmlkem = _read_pack_key_file(args.recipient_mlkem_pk, "--recipient-mlkem-pk")
+            sed25519 = _read_pack_key_file(args.sign_ed25519_sk, "--sign-ed25519-sk")
+            spqc = _read_pack_key_file(args.sign_pqc_sk, "--sign-pqc-sk")
+            if rx25519 is None or rmlkem is None or sed25519 is None or spqc is None:
+                return _error("missing required pack build key material")
+            manifest = taupack.pack_build(
+                src_dir,
+                out_path,
+                recipient_x25519_pk=rx25519,
+                recipient_mlkem1024_pk=rmlkem,
+                signing_ed25519_seed=sed25519,
+                signing_pqc_sk=spqc,
+                pqc_alg=str(args.pqc_alg),
+            )
+        except (taupack.TauPackError, OSError, ValueError) as exc:
+            return _error(str(exc))
+
+        payload: dict[str, object] = {
+            "ok": True,
+            "out_path": str(out_path),
+            "manifest": _serialize_pack_result(manifest),
+        }
+        if gen_info is not None:
+            payload["keys"] = gen_info
+        if args.json:
+            print(json.dumps(payload, indent=2, default=str))
+        else:
+            print(f"packed {src_dir} -> {out_path} ({manifest.pack_id})")
+        return EXIT_OK
+
+    archive_path = Path(args.archive)
+    if not archive_path.is_file():
+        return _error(f"pack archive not found: {archive_path}")
+
+    if action == "verify":
+        try:
+            rx25519_sk = _read_pack_key_file(args.recipient_x25519_sk, "--recipient-x25519-sk")
+            rmlkem_sk = _read_pack_key_file(args.recipient_mlkem_sk, "--recipient-mlkem-sk")
+            ped25519 = _read_pack_key_file(args.sign_ed25519_pk, "--sign-ed25519-pk")
+            ppqc = _read_pack_key_file(args.sign_pqc_pk, "--sign-pqc-pk")
+            if rx25519_sk is None or rmlkem_sk is None or ped25519 is None or ppqc is None:
+                return _error("missing required pack verify key material")
+            expected_pqc_alg = str(args.pqc_alg) if getattr(args, "pqc_alg", None) else None
+            manifest = taupack.pack_verify(
+                archive_path,
+                recipient_x25519_sk=rx25519_sk,
+                recipient_mlkem1024_dk=rmlkem_sk,
+                verify_ed25519_pk=ped25519,
+                verify_pqc_pk=ppqc,
+                expected_pqc_alg=expected_pqc_alg,
+            )
+        except taupack.TauPackError as exc:
+            fail_payload = {"valid": False, "code": exc.code, "error": str(exc)}
+            if args.json:
+                print(json.dumps(fail_payload, indent=2))
+            else:
+                print(f"INVALID ({exc.code}): {exc}", file=sys.stderr)
+            return EXIT_AT_RISK
+        except (OSError, ValueError) as exc:
+            return _error(str(exc))
+
+        payload = {"valid": True, "manifest": _serialize_pack_result(manifest)}
+        if args.json:
+            print(json.dumps(payload, indent=2, default=str))
+        else:
+            print(f"VALID ({manifest.pack_id}, {len(manifest.entries)} file(s))")
+        return EXIT_OK
+
+    # action == "import"
+    dest_dir = Path(args.dest)
+    try:
+        rx25519_sk = _read_pack_key_file(args.recipient_x25519_sk, "--recipient-x25519-sk")
+        rmlkem_sk = _read_pack_key_file(args.recipient_mlkem_sk, "--recipient-mlkem-sk")
+        ped25519 = _read_pack_key_file(args.sign_ed25519_pk, "--sign-ed25519-pk")
+        ppqc = _read_pack_key_file(args.sign_pqc_pk, "--sign-pqc-pk")
+        if rx25519_sk is None or rmlkem_sk is None or ped25519 is None or ppqc is None:
+            return _error("missing required pack import key material")
+        expected_pqc_alg = str(args.pqc_alg) if getattr(args, "pqc_alg", None) else None
+        manifest, written = taupack.pack_import(
+            archive_path,
+            dest_dir,
+            recipient_x25519_sk=rx25519_sk,
+            recipient_mlkem1024_dk=rmlkem_sk,
+            verify_ed25519_pk=ped25519,
+            verify_pqc_pk=ppqc,
+            expected_pqc_alg=expected_pqc_alg,
+        )
+    except taupack.TauPackError as exc:
+        fail_payload = {"ok": False, "code": exc.code, "error": str(exc)}
+        if args.json:
+            print(json.dumps(fail_payload, indent=2))
+        else:
+            print(f"IMPORT REJECTED ({exc.code}): {exc}", file=sys.stderr)
+        return EXIT_AT_RISK
+    except (OSError, ValueError) as exc:
+        return _error(str(exc))
+
+    payload = {
+        "ok": True,
+        "dest_dir": str(dest_dir),
+        "manifest": _serialize_pack_result(manifest),
+        "written": [str(p) for p in written],
+    }
+    if args.json:
+        print(json.dumps(payload, indent=2, default=str))
+    else:
+        print(f"imported {archive_path} -> {dest_dir} ({len(written)} file(s))")
+    return EXIT_OK
+
+
 def command_bench(args: argparse.Namespace) -> int:
     """Measure the primary command paths and print the table."""
 
@@ -1605,6 +1844,7 @@ _HANDLERS = {
     "apply": command_apply,
     "doctor": command_doctor,
     "diff": command_diff,
+    "pack": command_pack,
 }
 
 

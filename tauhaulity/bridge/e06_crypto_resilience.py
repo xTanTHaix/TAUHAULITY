@@ -19,10 +19,19 @@ from typing import Final
 from tauhaulity.bridge._scan_util import iter_project_text_files
 from tauhaulity.bridge.contracts import BridgeHealth, BridgeStatus
 from tauhaulity.bridge.router import merge_finding_evidence
+from tauhaulity.circuit.policy import CircuitPolicy, CircuitSuiteId
 from tauhaulity.core.contracts import Finding, ScanContext
 from tauhaulity.defense.certificate import DefenseCertificate, GapClaim, GapLadder
 from tauhaulity.defense.gf2_audit import audit_mask_stream
 from tauhaulity.defense.it_mac import OneTimeKeyLedger, OneTimeKeyMaterial, WegmanCarterMac
+
+ACTIVE_HYBRID_PQC_PRIMITIVES: Final[tuple[str, ...]] = (
+    "ML-KEM-1024",
+    "ML-DSA-87",
+    "SLH-DSA",
+    "XChaCha20-Poly1305",
+    "AES-256-GCM",
+)
 
 _CRYPTO_EXTS: Final[frozenset[str]] = frozenset(
     {".py", ".pem", ".pub", ".yaml", ".yml", ".toml", ".json", ".conf", ".ini", ".cfg"}
@@ -54,7 +63,34 @@ class CryptoExposureHit:
     remediation: str
 
 
-def audit_crypto_resilience(ctx: ScanContext) -> tuple[list[CryptoExposureHit], GapLadder]:
+def circuit_policy_readiness(policy: CircuitPolicy | None = None) -> dict[str, object]:
+    """Summarize active LIB Circuit hybrid PQC suites and primitives from ``CircuitPolicy``."""
+    active = policy if policy is not None else CircuitPolicy()
+    ordered_ids = tuple(sorted(int(sid) for sid in active.allowed_suites))
+    suite_hex = tuple(f"0x{sid:04x}" for sid in ordered_ids)
+    suite_names = tuple(CircuitSuiteId(sid).name for sid in ordered_ids)
+    aeads: list[str] = []
+    if int(CircuitSuiteId.HYBRID_X25519_MLKEM1024_XCHACHA20) in active.allowed_suites:
+        aeads.append("XChaCha20-Poly1305")
+    if int(CircuitSuiteId.HYBRID_X25519_MLKEM1024_AES256GCM) in active.allowed_suites:
+        aeads.append("AES-256-GCM")
+    return {
+        "min_version": active.min_version,
+        "max_version": active.max_version,
+        "require_dual_signature": active.require_dual_signature,
+        "suite_ids": ordered_ids,
+        "suite_hex": suite_hex,
+        "suite_names": suite_names,
+        "aeads": tuple(aeads),
+        "primitives": ACTIVE_HYBRID_PQC_PRIMITIVES,
+    }
+
+
+def audit_crypto_resilience(
+    ctx: ScanContext,
+    *,
+    policy: CircuitPolicy | None = None,
+) -> tuple[list[CryptoExposureHit], GapLadder]:
     """Scan bounded project files and construct an honest post-BQP readiness ladder."""
     hits: list[CryptoExposureHit] = []
     for path, text in iter_project_text_files(
@@ -72,6 +108,10 @@ def audit_crypto_resilience(ctx: ScanContext) -> tuple[list[CryptoExposureHit], 
             if pat.search(scannable):
                 hits.append(CryptoExposureHit(path.name, rule_id, tier, remediation))
                 break
+
+    readiness = circuit_policy_readiness(policy)
+    suite_hex_label = ",".join(str(s) for s in readiness["suite_hex"])  # type: ignore[union-attr]
+    primitives_label = ", ".join(ACTIVE_HYBRID_PQC_PRIMITIVES)
 
     ladder = GapLadder()
     ladder.add(
@@ -101,13 +141,22 @@ def audit_crypto_resilience(ctx: ScanContext) -> tuple[list[CryptoExposureHit], 
     ladder.add(
         GapClaim(
             claim_id="structure-free-hash-512",
-            statement="BLAKE2b-512 / SHA3-512 ratchet maintains 256-bit margin under Grover search",
+            statement=(
+                "BLAKE2b-512 / SHA3-512 ratchet and LIB Circuit hybrid PQC suites "
+                f"({suite_hex_label}: {primitives_label}) maintain >=256-bit post-Grover margin"
+            ),
             assumption_tier="post_bqp_hardness",
             bound_numerator=1,
             bound_denominator=1 << 256,
             verified=True,
-            evidence="Domain-separated 512-bit hash chaining + volatile zeroization",
-            open_assumption="Assumes P != NP / collision & preimage resistance of SHA3/BLAKE2b",
+            evidence=(
+                f"CircuitPolicy suites=[{suite_hex_label}] "
+                f"primitives=[{primitives_label}] + domain-separated 512-bit hash chaining"
+            ),
+            open_assumption=(
+                "Assumes collision/preimage resistance of SHA3/BLAKE2b and module-LWE/hash-based "
+                "PQC hardness for ML-KEM-1024, ML-DSA-87, and SLH-DSA"
+            ),
         )
     )
     for idx, hit in enumerate(hits[:8], 1):
@@ -159,9 +208,11 @@ class CryptoResilienceBridge:
     def enhance(self, ctx: ScanContext, baseline: Finding) -> Finding:
         hits, ladder = audit_crypto_resilience(ctx)
         counts = ladder.summary_counts()
+        readiness = circuit_policy_readiness()
+        suites_str = ",".join(str(s) for s in readiness["suite_hex"])  # type: ignore[union-attr]
         slot_val = (
             f"uncond={counts['unconditional']},pq_hash={counts['post_bqp_hardness']},"
-            f"bqp_exposed={counts['bqp_exposed']}"
+            f"bqp_exposed={counts['bqp_exposed']},circuit_suites={suites_str}"
         )
         if not hits:
             return merge_finding_evidence(

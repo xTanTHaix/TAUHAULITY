@@ -127,6 +127,8 @@ def _verify_file_stamp(
     key: bytes | None,
     key_source: str,
     key_reason: str,
+    *,
+    slh_dsa_pk: bytes | None = None,
 ) -> VerificationResult:
     """Verify a Markdown or plain text dossier through its INTEGRITY trailer."""
 
@@ -154,6 +156,16 @@ def _verify_file_stamp(
             "sha256 mismatch: file bytes changed after the INTEGRITY trailer was written",
             key_source,
         )
+    if stamp.sha512_hex:
+        digest512 = hashlib.sha512(stamp.payload).hexdigest()
+        if not hmac.compare_digest(digest512, stamp.sha512_hex):
+            return VerificationResult(
+                False,
+                FILE_STAMP_SCHEME,
+                digest,
+                "sha512 mismatch: file bytes changed after the INTEGRITY trailer was written",
+                key_source,
+            )
     if key is None:
         return VerificationResult(
             False,
@@ -171,6 +183,45 @@ def _verify_file_stamp(
             "hmac mismatch: the file was signed with a different key",
             key_source,
         )
+    if stamp.hmac512_hex:
+        expected512 = hmac.new(key, stamp.payload, hashlib.sha512).hexdigest()
+        if not hmac.compare_digest(expected512, stamp.hmac512_hex):
+            return VerificationResult(
+                False,
+                FILE_STAMP_SCHEME,
+                digest,
+                "hmac512 mismatch: the file was signed with a different key",
+                key_source,
+            )
+    if slh_dsa_pk is not None:
+        if not stamp.pqc_sig_hex:
+            return VerificationResult(
+                False,
+                FILE_STAMP_SCHEME,
+                digest,
+                "pqc_sig missing: dossier trailer does not carry an SLH-DSA signature",
+                key_source,
+            )
+        from tauhaulity.circuit._native_abi import slhdsa_sha2_128s_verify
+
+        try:
+            sig_bytes = bytes.fromhex(stamp.pqc_sig_hex)
+        except ValueError:
+            return VerificationResult(
+                False,
+                FILE_STAMP_SCHEME,
+                digest,
+                "pqc_sig malformed: invalid hexadecimal encoding",
+                key_source,
+            )
+        if not slhdsa_sha2_128s_verify(slh_dsa_pk, stamp.payload, sig_bytes):
+            return VerificationResult(
+                False,
+                FILE_STAMP_SCHEME,
+                digest,
+                "pqc_sig mismatch: SLH-DSA-SHA2-128s signature verification failed",
+                key_source,
+            )
     return VerificationResult(
         True,
         FILE_STAMP_SCHEME,
@@ -397,13 +448,14 @@ def verify_dossier_file(
     *,
     key: bytes | None = None,
     use_machine_key: bool = True,
+    slh_dsa_pk: bytes | None = None,
 ) -> VerificationResult:
     """Verify one dossier file and report the outcome.
 
     The format is chosen by extension so a reader never has to say which scheme
     applies. JSON dossiers are checked through their canonical payload HMAC;
     Markdown and plain text dossiers are checked through the format independent
-    INTEGRITY trailer.
+    INTEGRITY trailer (supporting both v0.5 and v0.6 dual-stamp + SLH-DSA).
 
     Parameters:
         path: Dossier file path.
@@ -412,15 +464,27 @@ def verify_dossier_file(
             TAUHAULITY_SIGNING_KEY do not fall back to the derived machine key,
             because the machine key is tamper-evident only. The result then
             reports that no key was available.
+        slh_dsa_pk: Optional 32-byte FIPS 205 SLH-DSA-SHA2-128s public key.
+            When supplied for text/markdown dossiers, verification fails closed
+            unless a valid ``pqc_sig`` trailer field is present; JSON dossiers
+            fail closed because they do not support ``pqc_sig`` trailers.
 
     Returns:
         A VerificationResult. Malformed, tampered and unsupported files are
         reported as invalid; only a programming error raises.
 
     Raises:
-        TypeError: When key is not bytes-like.
-        ValueError: When key is empty bytes.
+        TypeError: When key or slh_dsa_pk is not bytes-like.
+        ValueError: When key is empty bytes or slh_dsa_pk is not 32 bytes.
     """
+
+    checked_pqc_pk: bytes | None = None
+    if slh_dsa_pk is not None:
+        if not isinstance(slh_dsa_pk, (bytes, bytearray)):
+            raise TypeError("slh_dsa_pk must be bytes")
+        if len(slh_dsa_pk) != 32:
+            raise ValueError(f"slh_dsa_pk must be 32 bytes, got {len(slh_dsa_pk)}")
+        checked_pqc_pk = bytes(slh_dsa_pk)
 
     target = Path(path)
     suffix = target.suffix.lower()
@@ -446,8 +510,22 @@ def verify_dossier_file(
         key, use_machine_key=use_machine_key
     )
     if suffix == ".json":
+        if checked_pqc_pk is not None:
+            return VerificationResult(
+                False,
+                JSON_SCHEME,
+                "",
+                "pqc_sig required but unsupported for JSON dossier",
+                key_source,
+            )
         return _verify_json(target, resolved_key, key_source, key_reason)
-    return _verify_file_stamp(target, resolved_key, key_source, key_reason)
+    return _verify_file_stamp(
+        target,
+        resolved_key,
+        key_source,
+        key_reason,
+        slh_dsa_pk=checked_pqc_pk,
+    )
 
 
 __all__ = [

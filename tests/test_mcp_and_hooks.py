@@ -131,7 +131,7 @@ def test_mcp_server_tools_resources_and_both_framings(tmp_path: Path) -> None:
     assert len(audit_payload["findings"]) == 12
 
     bridge_payload = ndjson_resps[8]["result"]["structuredContent"]
-    assert len(bridge_payload["bridges"]) == 6
+    assert len(bridge_payload["bridges"]) == 7
 
     assert ndjson_resps[10]["result"]["structuredContent"]["valid"] is True
     assert ndjson_resps[11]["result"]["structuredContent"]["valid"] is False

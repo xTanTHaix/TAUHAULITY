@@ -9,25 +9,25 @@ with any CPython 3.12+ interpreter on Windows, macOS or Linux.
 from __future__ import annotations
 
 import argparse
-import shutil
 import sys
-import tempfile
-import zipapp
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from scripts.build_release import (
+    ZIPAPP_MAIN as MAIN_TEMPLATE,
+    build_zipapp as _build_release_zipapp,
+    project_version,
+)
+
 PACKAGE = ROOT / "tauhaulity"
 DEFAULT_OUTPUT = ROOT / "dist" / "tauhaulity.pyz"
-MAIN_TEMPLATE = """import sys
-
-from tauhaulity.cli import main
-
-sys.exit(main())
-"""
 
 
 def build(output: Path = DEFAULT_OUTPUT, *, root: Path = ROOT) -> Path:
-    """Assemble the zipapp and return its path.
+    """Assemble the deterministic, self-sealed zipapp and return its path.
 
     Parameters:
         output: Destination .pyz file; its parent directory is created.
@@ -41,21 +41,14 @@ def build(output: Path = DEFAULT_OUTPUT, *, root: Path = ROOT) -> Path:
         OSError: When the archive cannot be written.
     """
 
-    package = root / "tauhaulity"
+    package = Path(root) / "tauhaulity"
     if not package.is_dir():
         raise FileNotFoundError(f"package directory not found: {package}")
     destination = Path(output)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="tauhaulity_pyz_") as staging:
-        staging_root = Path(staging)
-        shutil.copytree(package, staging_root / "tauhaulity", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-        (staging_root / "__main__.py").write_text(MAIN_TEMPLATE, encoding="utf-8", newline=chr(10))
-        zipapp.create_archive(
-            staging_root,
-            target=destination,
-            interpreter="/usr/bin/env python3",
-            compressed=True,
-        )
+    built = _build_release_zipapp(destination.parent, project_version())
+    if built.resolve() != destination.resolve():
+        built.replace(destination)
     return destination
 
 

@@ -197,6 +197,43 @@ pub fn digest(data: &[u8]) -> [u8; 32] {
     out
 }
 
+/// Pre-compress a single 64-byte prefix block (e.g., FIPS 205 `PK.seed || 0^48`).
+pub(crate) fn midstate_from_block(block: &[u8; 64]) -> [u32; 8] {
+    let mut state = INITIAL_STATE;
+    compress(&mut state, block);
+    state
+}
+
+/// Compute SHA-256 continuing from a single-block `midstate` (64 bytes already absorbed).
+pub(crate) fn digest_from_midstate(midstate: &[u32; 8], tail: &[u8]) -> [u8; 32] {
+    let mut state = *midstate;
+    let mut chained = tail.chunks_exact(64);
+    for block in &mut chained {
+        let block: &[u8; 64] = block
+            .try_into()
+            .expect("chunks_exact yields 64 byte blocks");
+        compress(&mut state, block);
+    }
+    let remainder = chained.remainder();
+
+    let mut pad = [0u8; 128];
+    pad[..remainder.len()].copy_from_slice(remainder);
+    pad[remainder.len()] = 0x80;
+    let total_bits = ((64usize + tail.len()) as u64).wrapping_mul(8);
+    let pad_len = if remainder.len() < 56 { 64 } else { 128 };
+    pad[pad_len - 8..pad_len].copy_from_slice(&total_bits.to_be_bytes());
+    for chunk in pad[..pad_len].chunks_exact(64) {
+        let block: &[u8; 64] = chunk.try_into().expect("pad is a whole number of blocks");
+        compress(&mut state, block);
+    }
+
+    let mut out = [0u8; 32];
+    for (index, word) in state.iter().enumerate() {
+        out[index * 4..index * 4 + 4].copy_from_slice(&word.to_be_bytes());
+    }
+    out
+}
+
 /// Lowercase hexadecimal rendering used by the self test binary and unit tests.
 pub fn to_hex(bytes: &[u8]) -> String {
     const DIGITS: &[u8; 16] = b"0123456789abcdef";

@@ -430,7 +430,7 @@ def test_adversarial_framing_attacks_fail_closed(backend_mode: str) -> None:
     with pytest.raises(CircuitFramingError, match="is_final"):
         open_envelope(bytes(bad_flag), keys)
 
-    # 10. Wrong suite_id (0x0002 AES-256-GCM passed to Phase 2 XChaCha20-only framing)
+    # 10. Cross-suite header mutation (0x0001 -> 0x0002) fails AAD/tag check and releases payload_view
     aes_header, aes_keys = _sample_header_and_keys(
         suite_id=int(CircuitSuiteId.HYBRID_X25519_MLKEM1024_AES256GCM)
     )
@@ -442,15 +442,14 @@ def test_adversarial_framing_attacks_fail_closed(backend_mode: str) -> None:
             }
         )
     )
-    with pytest.raises(CircuitFramingError, match="Unsupported framing cipher suite"):
-        seal_envelope(aes_header, aes_keys, b"secret", policy=allow_both)
-    with pytest.raises(CircuitFramingError, match="Unsupported framing cipher suite"):
-        seal_stream(aes_header, aes_keys, io.BytesIO(b"secret"), io.BytesIO(), policy=allow_both)
+    aes_sealed = seal_envelope(aes_header, aes_keys, b"secret", policy=allow_both)
+    _, aes_opened = open_envelope(aes_sealed, aes_keys, policy=allow_both)
+    assert aes_opened == b"secret"
 
-    # open_envelope must release payload_view even when _require_framing_suite rejects the header.
+    # open_envelope must reject cross-suite tampering and release payload_view even on failure.
     aes_raw = bytearray(sealed)
     aes_raw[6:8] = int(CircuitSuiteId.HYBRID_X25519_MLKEM1024_AES256GCM).to_bytes(2, "big")
-    with pytest.raises(CircuitFramingError, match="Unsupported framing cipher suite"):
+    with pytest.raises((AeadAuthenticationError, CircuitFramingError)):
         open_envelope(aes_raw, aes_keys, policy=allow_both)
     aes_raw.clear()  # Fails with BufferError if payload_view leaked.
 

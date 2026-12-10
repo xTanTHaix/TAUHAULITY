@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 import urllib.error
-from typing import Final, Iterable
+import urllib.parse
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from typing import Final
 
 from tauhaulity.bridge.contracts import BridgeHealth, BridgeStatus
 from tauhaulity.bridge.router import merge_finding_evidence
@@ -14,6 +18,133 @@ from tauhaulity.core.net_guard import build_safe_request, safe_urlopen
 from tauhaulity.tools.dep_audit import audit_dependencies
 
 MAX_RESPONSE_BYTES: Final[int] = 10 * 1024 * 1024
+_PEP503_NORMALIZE_RE: Final[re.Pattern[str]] = re.compile(r"[-_.]+")
+_DEFAULT_PYPI_JSON_BASE: Final[str] = "https://pypi.org/pypi"
+
+
+@dataclass(frozen=True, slots=True)
+class DependencyConfusionAlert:
+    """Alert emitted when an internal/local package name collides on a public registry."""
+
+    package: str
+    public_version: str
+    registry_url: str
+    risk: str
+    detail: str
+
+
+def normalize_package_name(name: str) -> str:
+    """Normalize a Python distribution name per PEP 503."""
+    return _PEP503_NORMALIZE_RE.sub("-", name.strip().lower()).strip("-")
+
+
+def _lookup_public_registry_http(
+    package_name: str,
+    *,
+    registry_base_url: str,
+    timeout_s: float,
+    allow_http: bool,
+    allow_loopback: bool,
+    allowed_hosts: frozenset[str] | None,
+) -> tuple[dict[str, object] | None, str]:
+    """Query a PyPI-compatible JSON endpoint strictly through ``net_guard.safe_urlopen``."""
+    quoted = urllib.parse.quote(package_name, safe="")
+    url = f"{registry_base_url.rstrip('/')}/{quoted}/json"
+    req = build_safe_request(
+        url,
+        headers={"User-Agent": "tauhaulity-dep-confusion-bridge", "Accept": "application/json"},
+        allow_http=allow_http,
+        allow_loopback=allow_loopback,
+        allowed_hosts=allowed_hosts,
+    )
+    try:
+        with safe_urlopen(
+            req,
+            timeout=timeout_s,
+            allow_http=allow_http,
+            allow_loopback=allow_loopback,
+            allowed_hosts=allowed_hosts,
+            max_redirects=0,
+        ) as resp:
+            raw_bytes = resp.read(MAX_RESPONSE_BYTES + 1)
+            if len(raw_bytes) > MAX_RESPONSE_BYTES:
+                raise ValueError(f"registry response exceeded {MAX_RESPONSE_BYTES} bytes")
+            parsed = json.loads(raw_bytes.decode("utf-8"))
+            if isinstance(parsed, dict):
+                return parsed, url
+            return None, url
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return None, url
+        raise
+
+
+def check_dependency_confusion(
+    local_packages: Iterable[str],
+    *,
+    registry_lookup: Callable[[str], dict[str, object] | None] | None = None,
+    online: bool = False,
+    registry_base_url: str = _DEFAULT_PYPI_JSON_BASE,
+    timeout_s: float = 2.5,
+    allow_http: bool = False,
+    allow_loopback: bool = False,
+    allowed_hosts: frozenset[str] | None = None,
+) -> list[DependencyConfusionAlert]:
+    """Detect internal/private package names colliding with a public PyPI registry.
+
+    Strictly offline by default: queries the network via ``net_guard.safe_urlopen``
+    only when ``online=True`` and no custom ``registry_lookup`` callable is provided.
+    """
+    if registry_lookup is None and not online:
+        return []
+
+    seen: set[str] = set()
+    alerts: list[DependencyConfusionAlert] = []
+    for raw_name in local_packages:
+        if not isinstance(raw_name, str):
+            continue
+        norm = normalize_package_name(raw_name)
+        if not norm or norm in seen:
+            continue
+        seen.add(norm)
+
+        if registry_lookup is not None:
+            metadata = registry_lookup(norm)
+            url = f"{registry_base_url.rstrip('/')}/{norm}/json"
+        else:
+            metadata, url = _lookup_public_registry_http(
+                norm,
+                registry_base_url=registry_base_url,
+                timeout_s=timeout_s,
+                allow_http=allow_http,
+                allow_loopback=allow_loopback,
+                allowed_hosts=allowed_hosts,
+            )
+
+        if not metadata:
+            continue
+
+        info = metadata.get("info")
+        if isinstance(info, dict) and info.get("version"):
+            pub_ver = str(info["version"])
+        elif metadata.get("version"):
+            pub_ver = str(metadata["version"])
+        else:
+            pub_ver = "unknown"
+
+        alerts.append(
+            DependencyConfusionAlert(
+                package=norm,
+                public_version=pub_ver,
+                registry_url=url,
+                risk="high",
+                detail=(
+                    f"internal package {norm!r} collides with public registry "
+                    f"release {pub_ver!r} at {url}"
+                ),
+            )
+        )
+    return alerts
 
 
 class OsvCacheClient:

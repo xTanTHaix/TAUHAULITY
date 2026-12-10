@@ -1,0 +1,19 @@
+# Hash-pinned Linux CI security linting tools for GitHub Actions (ubuntu-latest / Python 3.13).
+# Both ruff and zizmor are self-contained Rust-backed distributions with zero transitive Python deps.
+# All SHA-256 digests are verified directly from https://pypi.org/pypi/<pkg>/<version>/json.
+
+# ruff 0.17.6 (manylinux x86_64/aarch64, musllinux x86_64/aarch64, sdist)
+ruff==0.17.6 \
+    --hash=sha256:aa3b08254a732acba246891089a152c47c5733dc36b8ecb76ce8602f8326e5e4 \
+    --hash=sha256:435241c61af5909a022f76219d3d1bf24730dc1bf0acabb5ddf4b569ab3cbb30 \
+    --hash=sha256:3db61f5015600543a581b07fa7f6f64afa0eeedefe16034cadd88c4074087582 \
+    --hash=sha256:fb589e032806bb942e4fb526f30b80a1a64112147ed9f1d38cc3de2e255b6f45 \
+    --hash=sha256:2b04276561331300325040bdca21460770029ec574d4c479099e39e8ad1ed43c
+
+# zizmor 1.33.1 (manylinux x86_64/aarch64, musllinux x86_64/aarch64, sdist)
+zizmor==1.33.1 \
+    --hash=sha256:49eb92a95347e7da58c3123e4d5b297dbb6fe8ecc328e9db68df14c08e25e151 \
+    --hash=sha256:0927b0f2f86d67a98444ae7fe2529963e29ffc3acff73e588f479f33361c926c \
+    --hash=sha256:05d49c0ba1ba20531b1abe24d839dac3a6d5600d81944547015195d7cfccf336 \
+    --hash=sha256:3ed1dba4e9bbe590515a35359abbbe926c9cbd5f5fe52eb2f7e791250bdc536f \
+    --hash=sha256:d4ec8974b3cbd6e997ceac7cd788b0d49392d1683bb509cd4a897fcccf79c71a

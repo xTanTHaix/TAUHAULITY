@@ -36,6 +36,13 @@ from datetime import UTC, datetime
 from fractions import Fraction
 from typing import Any, Final
 
+from tauhaulity.circuit.aead import (
+    AeadAuthenticationError,
+    XNONCE_SIZE,
+    xchacha20_poly1305_open,
+    xchacha20_poly1305_seal,
+)
+from tauhaulity.circuit.combiner import hkdf_sha512_expand, hkdf_sha512_extract
 from tauhaulity.defense.certificate import GapClaim, GapLadder
 from tauhaulity.defense.it_mac import (
     MultiPrimitiveSeal,
@@ -187,6 +194,26 @@ class CryptoUtils:
             iterations,
             dklen=dklen,
         )
+
+    @staticmethod
+    def derive_circuit_key(
+        ikm: bytes,
+        *,
+        salt: bytes = b"",
+        info: bytes = b"tauhaulity-br-circuit-v1",
+        length: int = 32,
+    ) -> bytes:
+        """Derive a symmetric key through ``tauhaulity.circuit`` HKDF-SHA-512."""
+        if not isinstance(ikm, bytes) or not ikm:
+            raise ValueError("ikm must be non-empty bytes")
+        if not isinstance(salt, bytes):
+            raise TypeError("salt must be bytes")
+        if not isinstance(info, bytes):
+            raise TypeError("info must be bytes")
+        if not isinstance(length, int) or isinstance(length, bool) or length <= 0:
+            raise ValueError("length must be a positive integer")
+        prk = hkdf_sha512_extract(salt, ikm)
+        return hkdf_sha512_expand(prk, info, length)
 
     @staticmethod
     def authenticate_payload(
@@ -543,20 +570,37 @@ class KeyManager:
                 "key_digest": digest,
             }
         elif key_type == "classical":
-            secret_raw = secrets.token_bytes(32)
+            seed = secrets.token_bytes(32)
+            salt = secrets.token_bytes(32)
+            prk = hkdf_sha512_extract(salt, seed)
+            secret_raw = hkdf_sha512_expand(
+                prk,
+                f"tauhaulity-br-key:classical:{actual_key_id}".encode("utf-8"),
+                32,
+            )
             digest = hashlib.sha256(secret_raw).hexdigest()
             public_meta = {
                 "key_id": actual_key_id,
                 "key_type": "classical",
+                "kdf": "HKDF-SHA-512",
                 "key_digest": digest,
             }
         else:
-            secret_raw = secrets.token_bytes(32)
+            seed = secrets.token_bytes(32)
+            salt = secrets.token_bytes(32)
+            prk = hkdf_sha512_extract(salt, seed)
+            secret_raw = hkdf_sha512_expand(
+                prk,
+                f"tauhaulity-br-key:hybrid:{actual_key_id}".encode("utf-8"),
+                32,
+            )
             it_material = OneTimeKeyMaterial.generate(key_id=f"{actual_key_id}:it")
             digest = hashlib.sha256(secret_raw + it_material.h_key + it_material.pad).hexdigest()
             public_meta = {
                 "key_id": actual_key_id,
                 "key_type": "hybrid",
+                "kdf": "HKDF-SHA-512",
+                "aead": "XChaCha20-Poly1305",
                 "it_key_id": it_material.key_id,
                 "key_digest": digest,
             }
@@ -1215,6 +1259,7 @@ class CyberDefenseBridge:
         self._monitor_thread: threading.Thread | None = None
         self._max_issued_it_keys = max_issued_it_keys
         self._issued_it_keys: dict[str, OneTimeKeyMaterial] = {}
+        self._issued_circuit_seals: dict[str, tuple[bytes, bytes, bytes]] = {}
 
         self.crypto_utils = CryptoUtils()
         self.uncertainty_monitor = UncertaintyMonitor()
@@ -1360,6 +1405,8 @@ class CyberDefenseBridge:
                 "key_type": current_key["type"],
                 "key_expires": current_key["expires"],
                 "fallback_count": fallback_count,
+                "circuit_kdf": "HKDF-SHA-512",
+                "circuit_aead": "XChaCha20-Poly1305",
             },
             "monitoring": {
                 "uncertainty_bounds": uncertainty_bounds,
@@ -1417,6 +1464,90 @@ class CyberDefenseBridge:
 
         return alert_data
 
+    def seal_message(
+        self,
+        payload: bytes | str,
+        *,
+        aad: bytes = b"",
+        key_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Seal ``payload`` through ``tauhaulity.circuit`` HKDF-SHA-512 + XChaCha20-Poly1305."""
+        enforce_self_integrity(lightweight=True)
+        if isinstance(payload, str):
+            raw_payload = payload.encode("utf-8")
+        elif isinstance(payload, bytes):
+            raw_payload = payload
+        else:
+            raise TypeError("payload must be bytes or str")
+        if not isinstance(aad, bytes):
+            raise TypeError("aad must be bytes")
+
+        target_key_id = key_id
+        if target_key_id is None:
+            current = self.key_manager.get_current_key()
+            target_key_id = str(current["key_id"])
+        base_secret = self.key_manager.get_hmac_key(target_key_id)
+        if base_secret is None:
+            generated = self.key_manager.generate_key("hybrid")
+            target_key_id = str(generated["key_id"])
+            base_secret = self.key_manager.get_hmac_key(target_key_id)
+        if base_secret is None:
+            raise RuntimeError("unable to obtain active symmetric key material")
+
+        nonce = secrets.token_bytes(XNONCE_SIZE)
+        prk = hkdf_sha512_extract(nonce, base_secret)
+        aead_key = hkdf_sha512_expand(
+            prk,
+            b"tauhaulity-br-aead-v1:" + target_key_id.encode("utf-8"),
+            32,
+        )
+        sealed = xchacha20_poly1305_seal(aead_key, nonce, raw_payload, aad=aad)
+        return {
+            "algorithm": "XChaCha20-Poly1305",
+            "kdf": "HKDF-SHA-512",
+            "key_id": target_key_id,
+            "nonce_hex": nonce.hex(),
+            "ciphertext_hex": sealed.hex(),
+        }
+
+    def open_message(
+        self,
+        ciphertext_hex: str,
+        nonce_hex: str,
+        key_id: str,
+        *,
+        aad: bytes = b"",
+    ) -> bytes:
+        """Authenticate and decrypt a message sealed by ``seal_message``."""
+        enforce_self_integrity(lightweight=True)
+        if (
+            not isinstance(ciphertext_hex, str)
+            or not isinstance(nonce_hex, str)
+            or not isinstance(key_id, str)
+        ):
+            raise TypeError("ciphertext_hex, nonce_hex, and key_id must be strings")
+        if not isinstance(aad, bytes):
+            raise TypeError("aad must be bytes")
+
+        base_secret = self.key_manager.get_hmac_key(key_id)
+        if base_secret is None:
+            raise AeadAuthenticationError(f"unknown or non-symmetric key_id: {key_id!r}")
+        try:
+            raw_ct = bytes.fromhex(ciphertext_hex)
+            raw_nonce = bytes.fromhex(nonce_hex)
+        except ValueError as exc:
+            raise AeadAuthenticationError("invalid hexadecimal encoding") from exc
+        if len(raw_nonce) != XNONCE_SIZE:
+            raise AeadAuthenticationError(f"nonce must be {XNONCE_SIZE} bytes")
+
+        prk = hkdf_sha512_extract(raw_nonce, base_secret)
+        aead_key = hkdf_sha512_expand(
+            prk,
+            b"tauhaulity-br-aead-v1:" + key_id.encode("utf-8"),
+            32,
+        )
+        return xchacha20_poly1305_open(aead_key, raw_nonce, raw_ct, aad=aad)
+
     def authenticate_message(
         self,
         payload: bytes | str,
@@ -1424,7 +1555,7 @@ class CyberDefenseBridge:
         aad: bytes = b"",
         it_key: OneTimeKeyMaterial | None = None,
     ) -> dict[str, Any]:
-        """Authenticate ``payload`` with a single-use Wegman-Carter GF(2^128) MAC."""
+        """Authenticate ``payload`` with Wegman-Carter IT-MAC and LIB Circuit XChaCha20-Poly1305."""
         enforce_self_integrity(lightweight=True)
         if isinstance(payload, str):
             raw_payload = payload.encode("utf-8")
@@ -1444,16 +1575,40 @@ class CyberDefenseBridge:
         )
         bound = WegmanCarterMac.forgery_probability_bound(len(aad), len(raw_payload))
 
+        circuit_nonce = secrets.token_bytes(XNONCE_SIZE)
+        prk = hkdf_sha512_extract(circuit_nonce, key_material.h_key + key_material.pad)
+        circuit_key = hkdf_sha512_expand(
+            prk,
+            b"tauhaulity-br-auth-v1:" + key_material.key_id.encode("utf-8"),
+            32,
+        )
+        circuit_seal = xchacha20_poly1305_seal(
+            circuit_key,
+            circuit_nonce,
+            raw_payload,
+            aad=aad + tag,
+        )
+
         with self._state_lock:
             if len(self._issued_it_keys) >= self._max_issued_it_keys:
                 oldest_kid = next(iter(self._issued_it_keys))
                 del self._issued_it_keys[oldest_kid]
+                self._issued_circuit_seals.pop(oldest_kid, None)
             self._issued_it_keys[key_material.key_id] = key_material
+            self._issued_circuit_seals[key_material.key_id] = (
+                circuit_nonce,
+                circuit_seal,
+                tag,
+            )
 
         return {
             "algorithm": "Wegman-Carter-GF128",
+            "circuit_algorithm": "XChaCha20-Poly1305",
+            "circuit_kdf": "HKDF-SHA-512",
             "key_id": key_material.key_id,
             "tag_hex": tag.hex(),
+            "circuit_nonce_hex": circuit_nonce.hex(),
+            "circuit_seal_hex": circuit_seal.hex(),
             "forgery_bound": (int(bound.numerator), int(bound.denominator)),
         }
 
@@ -1464,8 +1619,10 @@ class CyberDefenseBridge:
         key_id: str,
         *,
         aad: bytes = b"",
+        circuit_seal_hex: str | None = None,
+        circuit_nonce_hex: str | None = None,
     ) -> bool:
-        """Verify a tag produced by ``authenticate_message`` in constant time."""
+        """Verify Wegman-Carter IT-MAC and LIB Circuit XChaCha20-Poly1305 authentication."""
         enforce_self_integrity(lightweight=True)
         if isinstance(payload, str):
             raw_payload = payload.encode("utf-8")
@@ -1478,6 +1635,7 @@ class CyberDefenseBridge:
 
         with self._state_lock:
             key_material = self._issued_it_keys.get(key_id)
+            stored_circuit = self._issued_circuit_seals.get(key_id)
         if key_material is None:
             return False
 
@@ -1486,7 +1644,40 @@ class CyberDefenseBridge:
         except ValueError:
             return False
 
-        return self.crypto_utils.verify_payload(key_material, raw_payload, raw_tag, aad=aad)
+        if not self.crypto_utils.verify_payload(key_material, raw_payload, raw_tag, aad=aad):
+            return False
+
+        if circuit_seal_hex is not None or circuit_nonce_hex is not None:
+            if not isinstance(circuit_seal_hex, str) or not isinstance(circuit_nonce_hex, str):
+                return False
+            try:
+                nonce_bytes = bytes.fromhex(circuit_nonce_hex)
+                seal_bytes = bytes.fromhex(circuit_seal_hex)
+            except ValueError:
+                return False
+        elif stored_circuit is not None:
+            nonce_bytes, seal_bytes, _stored_tag = stored_circuit
+        else:
+            return False
+
+        if len(nonce_bytes) != XNONCE_SIZE:
+            return False
+        prk = hkdf_sha512_extract(nonce_bytes, key_material.h_key + key_material.pad)
+        circuit_key = hkdf_sha512_expand(
+            prk,
+            b"tauhaulity-br-auth-v1:" + key_material.key_id.encode("utf-8"),
+            32,
+        )
+        try:
+            opened = xchacha20_poly1305_open(
+                circuit_key,
+                nonce_bytes,
+                seal_bytes,
+                aad=aad + raw_tag,
+            )
+        except (AeadAuthenticationError, ValueError, TypeError):
+            return False
+        return hmac.compare_digest(opened, raw_payload)
 
     def get_recommendations(self) -> list[dict[str, Any]]:
         """Generate deterministic security recommendations from live bridge state."""

@@ -5,12 +5,16 @@ from __future__ import annotations
 import ipaddress
 import re
 import time
-from typing import Final
+from collections.abc import Iterable
+from typing import TYPE_CHECKING, Final
 
 from tauhaulity.bridge._scan_util import iter_project_text_files, unwrap_ip
 from tauhaulity.bridge.contracts import BridgeHealth, BridgeStatus
 from tauhaulity.bridge.router import merge_finding_evidence
 from tauhaulity.core.contracts import Finding, ScanContext
+
+if TYPE_CHECKING:
+    from tauhaulity.bridge.e05_token_exfil import ExfilCorrelationAlert
 
 _SSRF_HOSTS: Final[frozenset[str]] = frozenset(
     {
@@ -72,6 +76,20 @@ def attribute_listening_ports() -> list[dict[str, object]]:
         ]
     except Exception:
         return []
+
+
+def correlate_socket_egress_with_reads(
+    socket_events: Iterable[object],
+    read_events: Iterable[object],
+    *,
+    window_seconds: float = 5.0,
+) -> list[ExfilCorrelationAlert]:
+    """Bridge socket egress attribution with credential file reads into exfiltration alerts."""
+    from tauhaulity.bridge.e05_token_exfil import (
+        correlate_socket_egress_with_reads as _correlate,
+    )
+
+    return _correlate(socket_events, read_events, window_seconds=window_seconds)
 
 
 class SocketEgressBridge:

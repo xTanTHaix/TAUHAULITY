@@ -602,3 +602,84 @@ def test_monitoring_rapid_stop_restart_event_isolation_and_crash_cleanup() -> No
     _require(crash_bridge.is_running is False, "finally block must reset is_running=False after crash")
     _require(crash_bridge._monitor_thread is None, "finally block must clear _monitor_thread after crash")
 
+
+def test_cyber_defense_bridge_circuit_authenticated_sealing_and_e07_integration() -> None:
+    from tauhaulity.bridge import BrTelemetryBridge, BridgeStatus, create_default_router
+    from tauhaulity.circuit.aead import AeadAuthenticationError
+
+    bridge = create_bridge()
+
+    # Verify HKDF-SHA-512 key derivation via CryptoUtils.derive_circuit_key.
+    dk1 = CryptoUtils.derive_circuit_key(b"input-secret-ikm", salt=b"salt-1", info=b"ctx-a", length=32)
+    dk2 = CryptoUtils.derive_circuit_key(b"input-secret-ikm", salt=b"salt-1", info=b"ctx-a", length=32)
+    dk3 = CryptoUtils.derive_circuit_key(b"input-secret-ikm", salt=b"salt-2", info=b"ctx-a", length=32)
+    _require(len(dk1) == 32 and dk1 == dk2 and dk1 != dk3, "derive_circuit_key HKDF-SHA-512 mismatch")
+
+    # Verify authenticate_message/verify_message routes through LIB Circuit XChaCha20-Poly1305.
+    msg = b"circuit-backed-defense-frame"
+    auth = bridge.authenticate_message(msg, aad=b"hdr-1")
+    _require(auth["algorithm"] == "Wegman-Carter-GF128", "missing Wegman-Carter label")
+    _require(auth["circuit_algorithm"] == "XChaCha20-Poly1305", "missing circuit AEAD label")
+    _require(auth["circuit_kdf"] == "HKDF-SHA-512", "missing circuit KDF label")
+    _require(
+        bridge.verify_message(
+            msg,
+            auth["tag_hex"],
+            auth["key_id"],
+            aad=b"hdr-1",
+            circuit_seal_hex=auth["circuit_seal_hex"],
+            circuit_nonce_hex=auth["circuit_nonce_hex"],
+        ),
+        "valid circuit-authenticated message failed verification",
+    )
+    # Tampering circuit seal must fail closed even if Wegman-Carter tag matches.
+    bad_seal_hex = ("00" if not auth["circuit_seal_hex"].startswith("00") else "ff") + auth["circuit_seal_hex"][2:]
+    _require(
+        not bridge.verify_message(
+            msg,
+            auth["tag_hex"],
+            auth["key_id"],
+            aad=b"hdr-1",
+            circuit_seal_hex=bad_seal_hex,
+            circuit_nonce_hex=auth["circuit_nonce_hex"],
+        ),
+        "tampered circuit seal must be rejected",
+    )
+
+    # Verify seal_message / open_message round-trip and tamper rejection.
+    sealed = bridge.seal_message(msg, aad=b"envelope-aad")
+    _require(sealed["algorithm"] == "XChaCha20-Poly1305", "unexpected seal algorithm")
+    opened = bridge.open_message(
+        sealed["ciphertext_hex"],
+        sealed["nonce_hex"],
+        sealed["key_id"],
+        aad=b"envelope-aad",
+    )
+    _require(opened == msg, "open_message plaintext mismatch")
+    with pytest.raises(AeadAuthenticationError):
+        bridge.open_message(
+            sealed["ciphertext_hex"],
+            sealed["nonce_hex"],
+            sealed["key_id"],
+            aad=b"wrong-aad",
+        )
+
+    # Verify get_status_report never leaks secret key material.
+    status = bridge.get_status_report()
+    _require(status["crypto"]["circuit_aead"] == "XChaCha20-Poly1305", "missing circuit_aead in status")
+    _require(status["crypto"]["circuit_kdf"] == "HKDF-SHA-512", "missing circuit_kdf in status")
+    serialized = json.dumps(status)
+    for secret_bytes in bridge.key_manager._secret_bytes.values():
+        _require(secret_bytes.hex() not in serialized, "secret bytes leaked in get_status_report")
+    for it_key in bridge.key_manager._it_keys.values():
+        _require(it_key.h_key.hex() not in serialized, "it_key.h_key leaked in get_status_report")
+        _require(it_key.pad.hex() not in serialized, "it_key.pad leaked in get_status_report")
+
+    # Verify e07_br_telemetry integration in default router.
+    router = create_default_router()
+    e07 = next((m for m in router.modules if m.bridge_id == "e07_br_telemetry"), None)
+    _require(isinstance(e07, BrTelemetryBridge), "e07_br_telemetry not registered in create_default_router")
+    hb = e07.heartbeat()
+    _require(hb.status == BridgeStatus.HEALTHY, f"e07_br_telemetry heartbeat unhealthy: {hb}")
+
+

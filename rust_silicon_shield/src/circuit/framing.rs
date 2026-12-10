@@ -1,4 +1,4 @@
-//! Fail-closed 64 KiB chunked `CIRC` envelope framing over XChaCha20-Poly1305.
+//! Fail-closed 64 KiB chunked `CIRC` envelope framing over XChaCha20-Poly1305 and AES-256-GCM.
 //!
 //! Wire format (100% byte-for-byte compatible with Python `tauhaulity/circuit/framing.py`):
 //!
@@ -6,14 +6,20 @@
 //!   `b"CIRC" || version(u16 BE) || suite_id(u16 BE) || flags(u8) || salt(32) || classical_ct(32) || pqc_ct(1568)`
 //! - Sequence of one or more frames:
 //!   `uint32_be(ct_with_tag_len) || uint8(is_final) || ciphertext || tag(16)`
-//! - Per-chunk nonce (24 bytes):
-//!   `base_nonce[..24] XOR ([0u8; 15] || is_final(u8) || chunk_index(u64 BE))`
+//! - Per-chunk nonce:
+//!   - `SUITE_XCHACHA20 (0x0001)` (24 bytes):
+//!     `base_nonce[..24] XOR ([0u8; 15] || is_final(u8) || chunk_index(u64 BE))`
+//!   - `SUITE_AES256GCM (0x0002)` (12 bytes):
+//!     `base_nonce[..12] XOR ([0u8; 3] || is_final(u8) || chunk_index(u64 BE))`
 //! - Per-chunk AAD (1,650 bytes):
 //!   `header_bytes[..1641] || chunk_index(u64 BE) || is_final(u8)`
 //!
 //! An empty plaintext produces exactly one final chunk (`chunk_index = 0`,
 //! `is_final = 1`, `ct_with_tag_len = 16`).
 
+use crate::circuit::aes256_gcm::{
+    aes256_gcm_open, aes256_gcm_seal, NONCE_SIZE as AES_GCM_NONCE_SIZE,
+};
 use crate::circuit::mem_hygiene::volatile_zero;
 use crate::circuit::sha512::{
     DerivedKeys, BASE_NONCE_SIZE, CLASSICAL_CT_SIZE, PQC_CT_SIZE, SALT_SIZE,
@@ -119,7 +125,7 @@ fn validate_header_fields(
     if version != CURRENT_VERSION {
         return Err(CircuitError::InvalidVersion);
     }
-    if suite_id != SUITE_XCHACHA20 {
+    if suite_id != SUITE_XCHACHA20 && suite_id != SUITE_AES256GCM {
         return Err(CircuitError::UnsupportedSuiteId);
     }
     if (flags & !KNOWN_FLAG_MASK) != 0 {
@@ -143,6 +149,26 @@ pub fn derive_chunk_nonce(
 
     let mut out = [0u8; XNONCE_SIZE];
     for idx in 0..XNONCE_SIZE {
+        out[idx] = base_nonce[idx] ^ mask[idx];
+    }
+    out
+}
+
+/// Derive the 12-byte per-chunk AES-256-GCM nonce matching `tauhaulity/circuit/combiner.py`.
+///
+/// Places `(is_final_byte || uint64_be(chunk_index))` in the trailing 9 bytes of
+/// a 12-byte zero mask and XORs it with `base_nonce[..12]`.
+pub fn derive_chunk_nonce_12(
+    base_nonce: &[u8; BASE_NONCE_SIZE],
+    chunk_index: u64,
+    is_final: bool,
+) -> [u8; AES_GCM_NONCE_SIZE] {
+    let mut mask = [0u8; AES_GCM_NONCE_SIZE];
+    mask[AES_GCM_NONCE_SIZE - 9] = u8::from(is_final);
+    mask[AES_GCM_NONCE_SIZE - 8..AES_GCM_NONCE_SIZE].copy_from_slice(&chunk_index.to_be_bytes());
+
+    let mut out = [0u8; AES_GCM_NONCE_SIZE];
+    for idx in 0..AES_GCM_NONCE_SIZE {
         out[idx] = base_nonce[idx] ^ mask[idx];
     }
     out
@@ -208,7 +234,6 @@ fn seal_envelope_with_chunk_size(
         let chunk_pt = &plaintext[start..end];
         let is_final = chunk_idx + 1 == num_chunks;
 
-        let mut nonce = derive_chunk_nonce(&keys.base_nonce, chunk_idx as u64, is_final);
         let aad = build_chunk_aad(&header_bytes, chunk_idx as u64, is_final);
 
         let ct_with_tag_len = chunk_pt.len() + TAG_SIZE;
@@ -217,14 +242,33 @@ fn seal_envelope_with_chunk_size(
 
         let write_start = out.len();
         out.resize(write_start + ct_with_tag_len, 0u8);
-        let seal_res = xchacha20_poly1305_seal(
-            &keys.fek,
-            &nonce,
-            chunk_pt,
-            &aad,
-            &mut out[write_start..write_start + ct_with_tag_len],
-        );
-        volatile_zero(&mut nonce);
+        let seal_res = match header.suite_id {
+            SUITE_XCHACHA20 => {
+                let mut nonce = derive_chunk_nonce(&keys.base_nonce, chunk_idx as u64, is_final);
+                let res = xchacha20_poly1305_seal(
+                    &keys.fek,
+                    &nonce,
+                    chunk_pt,
+                    &aad,
+                    &mut out[write_start..write_start + ct_with_tag_len],
+                );
+                volatile_zero(&mut nonce);
+                res
+            }
+            SUITE_AES256GCM => {
+                let mut nonce = derive_chunk_nonce_12(&keys.base_nonce, chunk_idx as u64, is_final);
+                let res = aes256_gcm_seal(
+                    &keys.fek,
+                    &nonce,
+                    chunk_pt,
+                    &aad,
+                    &mut out[write_start..write_start + ct_with_tag_len],
+                );
+                volatile_zero(&mut nonce);
+                res
+            }
+            _ => Err(CircuitError::UnsupportedSuiteId),
+        };
         if let Err(err) = seal_res {
             volatile_zero(&mut out);
             return Err(err);
@@ -301,12 +345,25 @@ fn open_envelope_with_chunk_size(
         let is_final = is_final_byte == 1;
         let pt_len = ct_with_tag_len - TAG_SIZE;
 
-        let mut nonce = derive_chunk_nonce(&keys.base_nonce, chunk_index, is_final);
         let aad = build_chunk_aad(&header_bytes, chunk_index, is_final);
 
         let mut chunk_pt = vec![0u8; pt_len];
-        let open_res = xchacha20_poly1305_open(&keys.fek, &nonce, ct_and_tag, &aad, &mut chunk_pt);
-        volatile_zero(&mut nonce);
+        let open_res = match header.suite_id {
+            SUITE_XCHACHA20 => {
+                let mut nonce = derive_chunk_nonce(&keys.base_nonce, chunk_index, is_final);
+                let res =
+                    xchacha20_poly1305_open(&keys.fek, &nonce, ct_and_tag, &aad, &mut chunk_pt);
+                volatile_zero(&mut nonce);
+                res
+            }
+            SUITE_AES256GCM => {
+                let mut nonce = derive_chunk_nonce_12(&keys.base_nonce, chunk_index, is_final);
+                let res = aes256_gcm_open(&keys.fek, &nonce, ct_and_tag, &aad, &mut chunk_pt);
+                volatile_zero(&mut nonce);
+                res
+            }
+            _ => Err(CircuitError::UnsupportedSuiteId),
+        };
 
         match open_res {
             Ok(written) => {
@@ -522,12 +579,51 @@ mod tests {
             Err(CircuitError::OversizedChunk)
         );
 
-        // 9. Unsupported suite_id (0x0002) rejected cleanly.
-        let mut aes_header = header.clone();
-        aes_header.suite_id = SUITE_AES256GCM;
+        // 9. Unknown suite_id (0x0099) rejected cleanly.
+        let mut unknown_header = header.clone();
+        unknown_header.suite_id = 0x0099;
         assert_eq!(
-            seal_envelope(&aes_header, &keys, b"hello"),
+            seal_envelope(&unknown_header, &keys, b"hello"),
             Err(CircuitError::UnsupportedSuiteId)
         );
+    }
+
+    #[test]
+    fn aes256_gcm_suite_framing_roundtrip_and_tamper_rejection() {
+        let (mut header, _) = sample_header_and_keys();
+        header.suite_id = SUITE_AES256GCM;
+        let keys = combine_hybrid_secrets(
+            &header.salt,
+            &[0x11u8; 32],
+            &[0x22u8; 32],
+            &header.classical_ct,
+            &header.pqc_ct,
+            SUITE_AES256GCM,
+            DEFAULT_COMBINER_LABEL,
+        )
+        .expect("derive AES-GCM keys");
+
+        const TEST_CHUNK: usize = 64;
+        #[cfg(not(miri))]
+        let sizes: &[usize] = &[0, 1, 63, 64, 65, 150];
+        #[cfg(miri)]
+        let sizes: &[usize] = &[0, 16];
+        for &size in sizes {
+            let payload: Vec<u8> = (0..size).map(|i| ((i * 19 + 5) & 0xff) as u8).collect();
+            let sealed = seal_envelope_with_chunk_size(&header, &keys, &payload, TEST_CHUNK)
+                .expect("AES-GCM seal");
+            let (parsed, opened) =
+                open_envelope_with_chunk_size(&sealed, &keys, TEST_CHUNK).expect("AES-GCM open");
+            assert_eq!(parsed, header);
+            assert_eq!(opened, payload);
+
+            let mut tampered = sealed.clone();
+            let last = tampered.len() - 1;
+            tampered[last] ^= 0x01;
+            assert_eq!(
+                open_envelope_with_chunk_size(&tampered, &keys, TEST_CHUNK),
+                Err(CircuitError::AuthFailed)
+            );
+        }
     }
 }

@@ -132,6 +132,31 @@ def run_doctor(
         report.checks.append(DoctorCheck("undo_store", store.usage_bytes() >= 0, "readable journal"))
     except Exception as exc:
         report.checks.append(DoctorCheck("undo_store", False, f"{type(exc).__name__}: {exc}"))
+    try:
+        from tauhaulity.br.br_system import CyberDefenseBridge
+        from tauhaulity.bridge import DEFAULT_ROUTER, BridgeStatus
+
+        breaker_snap = DEFAULT_ROUTER.snapshot().get("e07_br_telemetry")
+        e07_mod = next((m for m in DEFAULT_ROUTER.modules if m.bridge_id == "e07_br_telemetry"), None)
+        hb = e07_mod.heartbeat() if e07_mod is not None else None
+        br_bridge = CyberDefenseBridge()
+        br_status = br_bridge.get_status_report()
+        crypto_meta = br_status.get("crypto", {})
+        traffic_meta = br_status.get("monitoring", {}).get("traffic_status", {})
+        breaker_state = str(breaker_snap.get("status", "missing")) if isinstance(breaker_snap, dict) else "missing"
+        hb_ok = hb is not None and hb.status == BridgeStatus.HEALTHY
+        br_ok = hb_ok and breaker_state == BridgeStatus.HEALTHY.value
+        key_type = str(crypto_meta.get("key_type", "unknown"))
+        circuit_aead = str(crypto_meta.get("circuit_aead", "unknown"))
+        circuit_kdf = str(crypto_meta.get("circuit_kdf", "unknown"))
+        traffic_state = str(traffic_meta.get("status", "unknown"))
+        detail = (
+            f"e07_br_telemetry={breaker_state}, key_type={key_type}, "
+            f"circuit={circuit_aead}/{circuit_kdf}, traffic={traffic_state}"
+        )
+        report.checks.append(DoctorCheck("bridge_telemetry", br_ok, detail))
+    except Exception as exc:
+        report.checks.append(DoctorCheck("bridge_telemetry", False, f"{type(exc).__name__}: {exc}"))
     target = Path(root)
     writable = os.access(target, os.W_OK) if target.exists() else False
     report.checks.append(DoctorCheck("write_access", writable, str(target)))

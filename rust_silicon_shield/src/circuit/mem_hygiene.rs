@@ -56,6 +56,30 @@ pub fn volatile_zero_u64(buf: &mut [u64]) {
     compiler_fence(Ordering::SeqCst);
 }
 
+/// Overwrite every `u16` word in `buf` using volatile stores plus a `SeqCst` fence.
+#[allow(unsafe_code)]
+pub fn volatile_zero_u16(buf: &mut [u16]) {
+    for word in buf.iter_mut() {
+        // SAFETY: `word` is derived from an exclusive mutable reference to valid writable memory.
+        unsafe {
+            write_volatile(word as *mut u16, 0u16);
+        }
+    }
+    compiler_fence(Ordering::SeqCst);
+}
+
+/// Overwrite every `i32` word in `buf` using volatile stores plus a `SeqCst` fence.
+#[allow(unsafe_code)]
+pub fn volatile_zero_i32(buf: &mut [i32]) {
+    for word in buf.iter_mut() {
+        // SAFETY: `word` is derived from an exclusive mutable reference to valid writable memory.
+        unsafe {
+            write_volatile(word as *mut i32, 0i32);
+        }
+    }
+    compiler_fence(Ordering::SeqCst);
+}
+
 /// Suppress core dumps or crash error dialogs for the calling process.
 ///
 /// - On Unix (non-Miri): sets `RLIMIT_CORE` to `(0, 0)` via `setrlimit`, and on

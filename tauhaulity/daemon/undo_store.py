@@ -18,17 +18,37 @@ Design constraints that shape the implementation:
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import os
 import shutil
 import stat
 import time
 import uuid
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
+
+from tauhaulity.circuit import (
+    CURRENT_VERSION,
+    MAGIC,
+    AeadAuthenticationError,
+    CircuitFlag,
+    CircuitFramingError,
+    CircuitHeader,
+    CircuitPolicy,
+    CircuitPolicyError,
+    CircuitSuiteId,
+    SecureBuffer,
+    combine_hybrid_secrets,
+    open_envelope,
+    parse_circuit_header,
+    seal_envelope,
+    wipe_bytes_buffer,
+)
 
 UNDO_DIRNAME = ".tauhaulity"
 UNDO_SUBDIR = "undo"
@@ -36,6 +56,7 @@ INDEX_FILENAME = "index.json"
 ENTRIES_DIRNAME = "entries"
 LOCK_FILENAME = ".lock"
 DATA_DIRNAME = "data"
+UNDO_KEY_SIZE = 32
 
 # Manifest and blob metadata cost disk space that is not part of the payload
 # budget. Accounting one block per entry keeps the real journal size below the
@@ -94,6 +115,103 @@ class _Item:
     size: int = 0
     data: str | None = None
     target: str | None = None
+    encrypted: bool = False
+
+
+def _derive_undo_circuit_keys(encrypt_key: bytes, salt: bytes, suite_id: int) -> tuple[bytes, bytes, object]:
+    """Derive CIRC session keys for an undo blob inside a wiped SecureBuffer."""
+
+    ct_cl = hashlib.sha256(b"TAUHAULITY-UNDO-CL-CT-V1\x00" + salt).digest()
+    ct_pqc = hashlib.shake_256(b"TAUHAULITY-UNDO-PQC-CT-V1\x00" + salt).digest(1568)
+    with SecureBuffer(96) as arena:
+        arena.write(encrypt_key, 0)
+        key_view = arena.to_bytes()[0:32]
+        ss_cl = hmac.new(key_view, b"TAUHAULITY-UNDO-CL-SS-V1\x00" + salt, hashlib.sha256).digest()
+        ss_pqc = hmac.new(key_view, b"TAUHAULITY-UNDO-PQC-SS-V1\x00" + salt, hashlib.sha256).digest()
+        arena.write(ss_cl, 32)
+        arena.write(ss_pqc, 64)
+        keys = combine_hybrid_secrets(
+            salt,
+            arena.to_bytes()[32:64],
+            arena.to_bytes()[64:96],
+            ct_cl,
+            ct_pqc,
+            suite_id,
+        )
+    return ct_cl, ct_pqc, keys
+
+
+def seal_undo_payload(
+    plaintext: bytes,
+    encrypt_key: bytes,
+    *,
+    suite_id: int = int(CircuitSuiteId.HYBRID_X25519_MLKEM1024_XCHACHA20),
+    policy: CircuitPolicy | None = None,
+) -> bytes:
+    """Seal an undo snapshot blob inside a 64 KiB CIRC AEAD envelope with SecureBuffer hygiene.
+
+    Args:
+        plaintext: Raw file bytes to protect at rest.
+        encrypt_key: 32-byte symmetric vault key.
+        suite_id: Approved LIB Circuit cipher suite ID (default XChaCha20-Poly1305).
+        policy: Optional ``CircuitPolicy`` override.
+
+    Returns:
+        Complete serialized ``CIRC`` binary envelope bytes.
+    """
+
+    if not isinstance(plaintext, bytes):
+        raise TypeError(f"plaintext must be bytes, got {type(plaintext).__name__}")
+    if not isinstance(encrypt_key, (bytes, bytearray)):
+        raise TypeError(f"encrypt_key must be bytes, got {type(encrypt_key).__name__}")
+    key_bytes = bytes(encrypt_key)
+    if len(key_bytes) != UNDO_KEY_SIZE:
+        raise ValueError(f"encrypt_key must be {UNDO_KEY_SIZE} bytes, got {len(key_bytes)}")
+
+    salt = os.urandom(32)
+    ct_cl, ct_pqc, keys = _derive_undo_circuit_keys(key_bytes, salt, int(suite_id))
+    header = CircuitHeader(
+        magic=MAGIC,
+        version=CURRENT_VERSION,
+        suite_id=int(suite_id),
+        flags=int(CircuitFlag.CHUNKED),
+        salt=salt,
+        classical_ct=ct_cl,
+        pqc_ct=ct_pqc,
+    )
+    return seal_envelope(header, keys, plaintext, policy=policy)  # type: ignore[arg-type]
+
+
+def open_undo_payload(
+    sealed: bytes,
+    encrypt_key: bytes,
+    *,
+    policy: CircuitPolicy | None = None,
+) -> bytes:
+    """Authenticate and decrypt a CIRC-sealed undo snapshot blob fail-closed.
+
+    Args:
+        sealed: Serialized ``CIRC`` envelope produced by ``seal_undo_payload``.
+        encrypt_key: 32-byte symmetric vault key.
+        policy: Optional ``CircuitPolicy`` override.
+
+    Returns:
+        Authenticated plaintext bytes.
+    """
+
+    if not isinstance(sealed, (bytes, bytearray, memoryview)):
+        raise TypeError(f"sealed must be bytes-like, got {type(sealed).__name__}")
+    if not isinstance(encrypt_key, (bytes, bytearray)):
+        raise TypeError(f"encrypt_key must be bytes, got {type(encrypt_key).__name__}")
+    key_bytes = bytes(encrypt_key)
+    if len(key_bytes) != UNDO_KEY_SIZE:
+        raise ValueError(f"encrypt_key must be {UNDO_KEY_SIZE} bytes, got {len(key_bytes)}")
+
+    header, view = parse_circuit_header(sealed, policy=policy)
+    view.release()
+    _ct_cl, _ct_pqc, keys = _derive_undo_circuit_keys(key_bytes, header.salt, header.suite_id)
+    _parsed, plaintext = open_envelope(sealed, keys, policy=policy)  # type: ignore[arg-type]
+    return plaintext
 
 
 def _utc_now() -> str:
@@ -115,29 +233,54 @@ class UndoStore:
         ring_mb: Byte budget in megabytes; older entries are evicted first.
     """
 
-    def __init__(self, root: Path, ring_mb: int = 512) -> None:
+    def __init__(
+        self,
+        root: Path,
+        ring_mb: int = 512,
+        *,
+        encrypt_key: bytes | None = None,
+    ) -> None:
         """Bind the store to a project root without touching the disk.
 
         Construction performs only validation, because pillar eight builds a
         store during a read-only probe; the journal directory is created by the
         first capture.
 
+        Args:
+            root: Writable project root directory.
+            ring_mb: Positive integer byte budget in megabytes.
+            encrypt_key: Optional 32-byte key enabling opt-in LIB Circuit
+                64 KiB AEAD encryption for captured file blobs.
+
         Raises:
-            UndoStoreError: When the root is missing, not writable, or the ring
-                budget is not a positive integer.
+            UndoStoreError: When the root is missing, not writable, the ring
+                budget is not a positive integer, or ``encrypt_key`` is invalid.
         """
+
+        self._encrypt_key_buf: bytearray | None = None
+        if encrypt_key is not None:
+            if not isinstance(encrypt_key, (bytes, bytearray)):
+                raise UndoStoreError("encrypt_key must be 32-byte bytes")
+            if len(encrypt_key) != UNDO_KEY_SIZE:
+                raise UndoStoreError(f"encrypt_key must be {UNDO_KEY_SIZE} bytes")
+            self._encrypt_key_buf = bytearray(encrypt_key)
 
         root_path = Path(root)
         if isinstance(ring_mb, bool) or not isinstance(ring_mb, int):
+            self.close()
             raise UndoStoreError("ring_mb must be an integer")
         if ring_mb <= 0:
+            self.close()
             raise UndoStoreError("ring_mb must be positive")
         try:
             if not root_path.is_dir():
+                self.close()
                 raise UndoStoreError("project root is not a directory: " + str(root_path))
             if not os.access(root_path, os.W_OK):
+                self.close()
                 raise UndoStoreError("project root is not writable: " + str(root_path))
         except OSError as exc:
+            self.close()
             raise UndoStoreError("cannot inspect project root " + str(root_path) + ": " + str(exc)) from exc
         self._root = root_path.resolve()
         self.ring_mb = int(ring_mb)
@@ -146,6 +289,18 @@ class UndoStore:
         self._index_path = self._base / INDEX_FILENAME
         self._entries_dir = self._base / ENTRIES_DIRNAME
         self._lock_path = self._base / LOCK_FILENAME
+
+    def close(self) -> None:
+        """Volatile-wipe any retained encryption key buffer."""
+
+        if self._encrypt_key_buf is not None:
+            wipe_bytes_buffer(self._encrypt_key_buf)
+            self._encrypt_key_buf.clear()
+            self._encrypt_key_buf = None
+
+    def __del__(self) -> None:
+        with suppress(OSError, RuntimeError, ValueError, TypeError):
+            self.close()
 
     @property
     def root(self) -> Path:
@@ -305,12 +460,18 @@ class UndoStore:
         if not stat.S_ISREG(info.st_mode):
             # Devices, FIFOs and sockets have no restorable content.
             return None
-        blob_name = str(index).zfill(5) + ".bin"
+        encrypted = self._encrypt_key_buf is not None
+        blob_name = str(index).zfill(5) + (".circ" if encrypted else ".bin")
         blob = data_dir / blob_name
         try:
-            shutil.copyfile(path, blob)
+            if encrypted and self._encrypt_key_buf is not None:
+                raw_payload = path.read_bytes()
+                sealed = seal_undo_payload(raw_payload, bytes(self._encrypt_key_buf))
+                blob.write_bytes(sealed)
+            else:
+                shutil.copyfile(path, blob)
             os.chmod(blob, 0o600)
-        except OSError:
+        except (OSError, CircuitPolicyError, CircuitFramingError, ValueError):
             try:
                 blob.unlink()
             except OSError:
@@ -324,6 +485,7 @@ class UndoStore:
             int(info.st_size),
             blob_name,
             None,
+            encrypted,
         )
 
     def _collect_items(self, target: Path, data_dir: Path) -> list[_Item]:
@@ -421,6 +583,7 @@ class UndoStore:
                         "size": item.size,
                         "data": item.data,
                         "target": item.target,
+                        "encrypted": item.encrypted,
                     }
                     for item in items
                 ],
@@ -694,6 +857,7 @@ class UndoStore:
                         size=int(raw.get("size", 0) or 0),
                         data=raw.get("data"),
                         target=raw.get("target"),
+                        encrypted=bool(raw.get("encrypted", False)),
                     )
                 )
             restored = 0
@@ -703,7 +867,7 @@ class UndoStore:
                     restored += 1
                 else:
                     failures.append(item.rel)
-            if restored:
+            if restored and not failures:
                 shutil.rmtree(entry_dir, ignore_errors=True)
                 records = [record for record in records if str(record.get("entry_id")) != identifier]
                 self._write_index(records)
@@ -758,10 +922,22 @@ class UndoStore:
             path.parent.mkdir(parents=True, exist_ok=True)
             if path.is_dir():
                 return False
-            shutil.copyfile(blob, path)
+            if item.encrypted or item.data.endswith(".circ"):
+                if self._encrypt_key_buf is None:
+                    return False
+                plaintext = open_undo_payload(blob.read_bytes(), bytes(self._encrypt_key_buf))
+                path.write_bytes(plaintext)
+            else:
+                shutil.copyfile(blob, path)
             os.chmod(path, item.mode)
             return True
-        except OSError:
+        except (
+            OSError,
+            AeadAuthenticationError,
+            CircuitFramingError,
+            CircuitPolicyError,
+            ValueError,
+        ):
             return False
 
     def list_entries(self, limit: int = 20) -> list[UndoEntry]:

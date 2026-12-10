@@ -891,7 +891,7 @@ class TestCircuitAeadAndFramingAdversarial:
             ("version_downgrade_0", 5, 0x01, DowngradeError),
             ("version_upgrade_2", 5, 0x03, CircuitPolicyError),
             ("suite_id_0", 7, 0x01, DowngradeError),
-            ("suite_id_aes", 7, 0x03, CircuitFramingError),
+            ("suite_id_aes", 7, 0x03, AeadAuthenticationError),
             ("flags_clear_chunked_aad", 8, 0x01, AeadAuthenticationError),
             ("flags_set_dual_sig_aad", 8, 0x02, AeadAuthenticationError),
             ("flags_unknown_bit", 8, 0x04, CircuitPolicyError),

@@ -4,9 +4,17 @@ use core::ptr;
 use libfuzzer_sys::fuzz_target;
 use tauhaulity_silicon_shield::circuit::sha512::MAX_HKDF_EXPAND_LEN;
 use tauhaulity_silicon_shield::circuit::xchacha20_poly1305::{KEY_SIZE, TAG_SIZE, XNONCE_SIZE};
+use tauhaulity_silicon_shield::circuit::{ml_dsa87, ml_kem1024, slh_dsa};
 use tauhaulity_silicon_shield::{
-    tauhaulity_crc64, tauhaulity_gf128_tag, tauhaulity_hkdf_sha512, tauhaulity_secure_zero,
-    tauhaulity_sha256, tauhaulity_sha512, tauhaulity_shannon, tauhaulity_xchacha20_poly1305_open,
+    tauhaulity_aes256_gcm_open, tauhaulity_aes256_gcm_seal, tauhaulity_crc64,
+    tauhaulity_dudect_ct_eq_tstat, tauhaulity_ed25519_public_key, tauhaulity_ed25519_sign,
+    tauhaulity_ed25519_verify, tauhaulity_gf128_tag, tauhaulity_hkdf_sha512,
+    tauhaulity_mldsa87_keygen, tauhaulity_mldsa87_sign, tauhaulity_mldsa87_verify,
+    tauhaulity_mlkem1024_decaps, tauhaulity_mlkem1024_encaps, tauhaulity_mlkem1024_keygen,
+    tauhaulity_secure_zero, tauhaulity_sha256, tauhaulity_sha512, tauhaulity_shannon,
+    tauhaulity_slhdsa_sha2_128s_keygen, tauhaulity_slhdsa_sha2_128s_sign,
+    tauhaulity_slhdsa_sha2_128s_verify, tauhaulity_x25519_public_key,
+    tauhaulity_x25519_shared_secret, tauhaulity_xchacha20_poly1305_open,
     tauhaulity_xchacha20_poly1305_seal,
 };
 
@@ -362,5 +370,203 @@ fuzz_target!(|data: &[u8]| {
         );
         debug_assert!(rc_open_adv_cap < 0);
         debug_assert_eq!(out_len, 0);
+
+        // 3. Phase 3 C-ABI exports: valid roundtrips + adversarial null / >isize::MAX guards.
+        let mut nonce12 = [0u8; 12];
+        nonce12.copy_from_slice(&nonce[..12]);
+        let mut gcm_sealed = vec![0u8; msg.len() + TAG_SIZE];
+        let mut gcm_sealed_len: usize = 0;
+        let rc_gcm_seal = tauhaulity_aes256_gcm_seal(
+            key.as_ptr(),
+            nonce12.as_ptr(),
+            msg.as_ptr(),
+            msg.len(),
+            aad.as_ptr(),
+            aad.len(),
+            gcm_sealed.as_mut_ptr(),
+            gcm_sealed.len(),
+            &mut gcm_sealed_len,
+        );
+        debug_assert_eq!(rc_gcm_seal, 0);
+        let mut gcm_opened = vec![0u8; msg.len()];
+        let mut gcm_opened_len: usize = 0;
+        let rc_gcm_open = tauhaulity_aes256_gcm_open(
+            key.as_ptr(),
+            nonce12.as_ptr(),
+            gcm_sealed.as_ptr(),
+            gcm_sealed_len,
+            aad.as_ptr(),
+            aad.len(),
+            gcm_opened.as_mut_ptr(),
+            gcm_opened.len(),
+            &mut gcm_opened_len,
+        );
+        debug_assert_eq!(rc_gcm_open, 0);
+        debug_assert_eq!(gcm_opened.as_slice(), msg);
+
+        out_len = 55;
+        debug_assert!(
+            tauhaulity_aes256_gcm_seal(
+                key.as_ptr(),
+                nonce12.as_ptr(),
+                one_byte.as_ptr(),
+                adv_len,
+                ptr::null(),
+                0,
+                small_out.as_mut_ptr(),
+                small_out.len(),
+                &mut out_len
+            ) < 0
+        );
+        debug_assert_eq!(out_len, 0);
+        debug_assert!(
+            tauhaulity_aes256_gcm_open(
+                key.as_ptr(),
+                nonce12.as_ptr(),
+                one_byte.as_ptr(),
+                adv_len,
+                ptr::null(),
+                0,
+                small_out.as_mut_ptr(),
+                small_out.len(),
+                &mut out_len
+            ) < 0
+        );
+        debug_assert_eq!(out_len, 0);
+
+        let mut pk32 = [0u8; 32];
+        let mut ss32 = [0u8; 32];
+        let mut sig64 = [0u8; 64];
+        debug_assert_eq!(
+            tauhaulity_x25519_public_key(key.as_ptr(), pk32.as_mut_ptr()),
+            0
+        );
+        let _ = tauhaulity_x25519_shared_secret(key.as_ptr(), pk32.as_ptr(), ss32.as_mut_ptr());
+        debug_assert_eq!(
+            tauhaulity_x25519_public_key(ptr::null(), pk32.as_mut_ptr()),
+            -1
+        );
+        debug_assert_eq!(
+            tauhaulity_x25519_shared_secret(key.as_ptr(), ptr::null(), ss32.as_mut_ptr()),
+            -1
+        );
+
+        debug_assert_eq!(
+            tauhaulity_ed25519_public_key(key.as_ptr(), pk32.as_mut_ptr()),
+            0
+        );
+        debug_assert_eq!(
+            tauhaulity_ed25519_sign(key.as_ptr(), msg.as_ptr(), msg.len(), sig64.as_mut_ptr()),
+            0
+        );
+        debug_assert_eq!(
+            tauhaulity_ed25519_verify(pk32.as_ptr(), msg.as_ptr(), msg.len(), sig64.as_ptr()),
+            0
+        );
+        debug_assert_eq!(
+            tauhaulity_ed25519_sign(key.as_ptr(), one_byte.as_ptr(), adv_len, sig64.as_mut_ptr()),
+            -1
+        );
+        debug_assert_eq!(
+            tauhaulity_ed25519_verify(pk32.as_ptr(), one_byte.as_ptr(), adv_len, sig64.as_ptr()),
+            -1
+        );
+
+        debug_assert_eq!(
+            tauhaulity_mlkem1024_keygen(
+                ptr::null(),
+                key.as_ptr(),
+                small_out.as_mut_ptr(),
+                small_out.as_mut_ptr()
+            ),
+            -1
+        );
+        debug_assert_eq!(
+            tauhaulity_mlkem1024_encaps(
+                ptr::null(),
+                key.as_ptr(),
+                small_out.as_mut_ptr(),
+                small_out.as_mut_ptr()
+            ),
+            -1
+        );
+        debug_assert_eq!(
+            tauhaulity_mlkem1024_decaps(ptr::null(), key.as_ptr(), small_out.as_mut_ptr()),
+            -1
+        );
+        if data.len() >= ml_kem1024::EK_SIZE {
+            let mut ct = [0u8; ml_kem1024::CT_SIZE];
+            let _ = tauhaulity_mlkem1024_encaps(
+                data.as_ptr(),
+                key.as_ptr(),
+                ct.as_mut_ptr(),
+                ss32.as_mut_ptr(),
+            );
+        }
+
+        debug_assert_eq!(
+            tauhaulity_mldsa87_keygen(ptr::null(), small_out.as_mut_ptr(), small_out.as_mut_ptr()),
+            -1
+        );
+        debug_assert_eq!(
+            tauhaulity_mldsa87_sign(
+                key.as_ptr(),
+                one_byte.as_ptr(),
+                adv_len,
+                key.as_ptr(),
+                small_out.as_mut_ptr()
+            ),
+            -1
+        );
+        debug_assert_eq!(
+            tauhaulity_mldsa87_verify(key.as_ptr(), one_byte.as_ptr(), adv_len, small_out.as_ptr()),
+            -1
+        );
+        if data.len() >= ml_dsa87::SIG_SIZE {
+            let pk = [0u8; ml_dsa87::PK_SIZE];
+            let _ = tauhaulity_mldsa87_verify(pk.as_ptr(), msg.as_ptr(), msg.len(), data.as_ptr());
+        }
+
+        debug_assert_eq!(
+            tauhaulity_slhdsa_sha2_128s_keygen(
+                ptr::null(),
+                key.as_ptr(),
+                key.as_ptr(),
+                small_out.as_mut_ptr(),
+                small_out.as_mut_ptr()
+            ),
+            -1
+        );
+        debug_assert_eq!(
+            tauhaulity_slhdsa_sha2_128s_sign(
+                key.as_ptr(),
+                one_byte.as_ptr(),
+                adv_len,
+                key.as_ptr(),
+                small_out.as_mut_ptr()
+            ),
+            -1
+        );
+        debug_assert_eq!(
+            tauhaulity_slhdsa_sha2_128s_verify(
+                key.as_ptr(),
+                one_byte.as_ptr(),
+                adv_len,
+                small_out.as_ptr()
+            ),
+            -1
+        );
+        if data.len() >= slh_dsa::SIG_SIZE {
+            let pk = [0u8; slh_dsa::PK_SIZE];
+            let _ = tauhaulity_slhdsa_sha2_128s_verify(
+                pk.as_ptr(),
+                msg.as_ptr(),
+                msg.len(),
+                data.as_ptr(),
+            );
+        }
+
+        debug_assert_eq!(tauhaulity_dudect_ct_eq_tstat(adv_len), 0.0);
+        debug_assert!(tauhaulity_dudect_ct_eq_tstat(16).is_finite());
     }
 });
