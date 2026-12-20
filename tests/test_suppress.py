@@ -164,43 +164,47 @@ def test_corrupt_or_missing_store_degrades_to_no_suppressions(tmp_path: Path) ->
 
 
 def test_load_recomputes_fingerprints_and_drops_anonymous_entries(tmp_path: Path) -> None:
+    from tauhaulity.core.state_seal import STATE_TAMPERED_CODE, SUPPRESS_STORE_NAME, write_sealed_json
+
     _write(tmp_path, "gate.py", GATE_SOURCE)
     finding = _scan(tmp_path).findings[0]
     store = suppress.SuppressionStore(tmp_path)
-    store.path.parent.mkdir(parents=True, exist_ok=True)
-    store.path.write_text(
-        json.dumps(
+    raw_doc = {
+        "version": 1,
+        "entries": [
             {
-                "version": 1,
-                "entries": [
-                    {
-                        "fingerprint": "not-the-right-digest",
-                        "kind": finding.kind,
-                        "rel_path": finding.rel_path,
-                        "symbol": finding.symbol,
-                        "reason": "hand written entry with a stale digest",
-                        "created_at": "2026-01-01T00:00:00+00:00",
-                    },
-                    {
-                        "kind": finding.kind,
-                        "rel_path": finding.rel_path,
-                        "symbol": finding.symbol,
-                        "reason": "no digest at all",
-                    },
-                    {
-                        "kind": finding.kind,
-                        "rel_path": finding.rel_path,
-                        "symbol": finding.symbol,
-                        "reason": "",
-                    },
-                ],
-            }
-        ),
-        encoding="utf-8",
-    )
+                "fingerprint": "not-the-right-digest",
+                "kind": finding.kind,
+                "rel_path": finding.rel_path,
+                "symbol": finding.symbol,
+                "reason": "hand written entry with a stale digest",
+                "created_at": "2026-01-01T00:00:00+00:00",
+            },
+            {
+                "kind": finding.kind,
+                "rel_path": finding.rel_path,
+                "symbol": finding.symbol,
+                "reason": "no digest at all",
+            },
+            {
+                "kind": finding.kind,
+                "rel_path": finding.rel_path,
+                "symbol": finding.symbol,
+                "reason": "",
+            },
+        ],
+    }
+    # First prove an unsigned copy fails closed and suppresses nothing.
+    store.path.parent.mkdir(parents=True, exist_ok=True)
+    store.path.write_text(json.dumps(raw_doc), encoding="utf-8")
+    unsigned_entries, unsigned_status = store.load_with_status()
+    assert unsigned_entries == []
+    assert unsigned_status.status == STATE_TAMPERED_CODE
+    assert _scan(tmp_path, store=store).suppressed == 0
+
+    # Once properly sealed, recomputation collapses duplicates and drops anonymous rows.
+    write_sealed_json(store.path, SUPPRESS_STORE_NAME, raw_doc)
     entries = store.load()
-    # All three records describe the same reviewed call site, so the recomputed
-    # fingerprint collapses them into one entry; the anonymous record is dropped.
     assert len(entries) == 1
     assert entries[0].fingerprint == finding_symbol_fingerprint(finding)
     assert entries[0].reason == "hand written entry with a stale digest"

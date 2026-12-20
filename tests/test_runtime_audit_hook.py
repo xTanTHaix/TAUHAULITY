@@ -134,6 +134,8 @@ from tauhaulity.runtime import audit_hook
 
 project, site_dir, env_path, notes_path = sys.argv[1:5]
 sys.path.insert(0, site_dir)
+sys.path.insert(0, project)
+import reader
 audit_hook.install(enforce=True, root=project)
 import evil
 
@@ -144,8 +146,7 @@ except PermissionError as exc:
     outcome["blocked"] = True
     outcome["message"] = str(exc)[:120]
 outcome["benign"] = evil.benign(notes_path)
-with open(env_path, "r", encoding="utf-8") as handle:
-    outcome["direct_read"] = handle.read()[:16]
+outcome["direct_read"] = reader.read_head(env_path)
 outcome["violations"] = audit_hook.stats()["violations"]
 outcome["blocked_events"] = [event for event in audit_hook.events(32) if event["blocked"]]
 print(json.dumps(outcome))
@@ -197,6 +198,12 @@ def _build_enforce_fixture(tmp_path: Path) -> tuple[Path, Path, Path, Path]:
     project = tmp_path / "project"
     project.mkdir()
     (project / ".env").write_text("API_TOKEN=super-secret-value\n", encoding="utf-8")
+    (project / "reader.py").write_text(
+        "def read_head(path):\n"
+        "    with open(path, 'r', encoding='utf-8') as handle:\n"
+        "        return handle.read()[:16]\n",
+        encoding="utf-8",
+    )
     notes = project / "notes.txt"
     notes.write_text("plain notes", encoding="utf-8")
     site = tmp_path / "site-packages"
@@ -354,7 +361,16 @@ from tauhaulity.runtime import audit_hook
 
 root, notes = sys.argv[1], sys.argv[2]
 armed = honeytoken.deploy(root)
-audit_hook.install(enforce=True)
+reader_file = os.path.join(root, "honeytoken_reader.py")
+with open(reader_file, "w", encoding="utf-8") as handle:
+    handle.write(
+        "def read_file(path):\\n"
+        "    with open(path, 'r', encoding='utf-8') as f:\\n"
+        "        return f.read()\\n"
+    )
+sys.path.insert(0, root)
+import honeytoken_reader
+audit_hook.install(enforce=True, root=root)
 audit_hook.reset()
 audit_hook.set_honeypot_paths([str(path) for path in honeytoken.token_paths(root)])
 decoy = str(armed.tokens[0].absolute_path)
@@ -364,13 +380,11 @@ outcome = {
     "flag": os.environ.get("TAUHAULITY_HONEYPOT_ENFORCE", ""),
 }
 try:
-    with open(decoy, "r", encoding="utf-8") as handle:
-        handle.read()
+    honeytoken_reader.read_file(decoy)
 except PermissionError as exc:
     outcome["blocked"] = True
     outcome["message"] = str(exc)[:160]
-with open(notes, "r", encoding="utf-8") as handle:
-    outcome["benign"] = handle.read()[:16]
+outcome["benign"] = honeytoken_reader.read_file(notes)[:16]
 outcome["alerts"] = audit_hook.honeypot_events(8)
 print(json.dumps(outcome))
 """
@@ -670,12 +684,16 @@ def test_guard_policy_allowlist_always_contains_tauhaulity() -> None:
     policy = audit_hook.GuardPolicy(allowlist=("alpha",))
     assert policy.allowlist == ("tauhaulity", "alpha")
     ours = audit_hook.Provenance(
+        "site-packages", str(Path(audit_hook.__file__).resolve()), "tauhaulity", "tauhaulity"
+    )
+    spoofed = audit_hook.Provenance(
         "site-packages", "/venv/site-packages/tauhaulity/__init__.py", "tauhaulity", "tauhaulity"
     )
     third_party = audit_hook.Provenance(
         "site-packages", "/venv/site-packages/evil/__init__.py", "evil", "evil"
     )
     assert policy.allows(ours) is True
+    assert policy.allows(spoofed) is False
     assert policy.allows(third_party) is False
 
 

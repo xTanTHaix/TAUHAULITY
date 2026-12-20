@@ -55,14 +55,17 @@ import re
 import sys
 import threading
 import time
+import types
+import weakref
 from collections import deque
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Final, Iterator
 
 from tauhaulity.runtime import _bootstrap
+from tauhaulity.runtime import provenance as _provenance
 
 __all__ = [
     "DEFAULT_EGRESS_WINDOW",
@@ -95,6 +98,8 @@ __all__ = [
     "PROJECT_ROOTS_ENV",
     "Provenance",
     "SENSITIVE_NAMES",
+    "SNAPSHOT_DIGEST_ENV",
+    "SNAPSHOT_ENV",
     "WATCHED_EVENTS",
     "active",
     "arm_shield",
@@ -108,6 +113,7 @@ __all__ = [
     "honeypot_events",
     "install",
     "is_sensitive_path",
+    "project_snapshot",
     "reset",
     "resolve_provenance",
     "set_honeypot_paths",
@@ -181,7 +187,37 @@ _THIRD_PARTY_MARKERS: Final[tuple[str, ...]] = (
     ".venv",
     "virtualenv",
 )
-_SELF_SUFFIX: Final[str] = os.path.join("tauhaulity", "runtime", "audit_hook.py")
+_THIRD_PARTY_MARKERS_SET: Final[frozenset[str]] = frozenset(_THIRD_PARTY_MARKERS)
+_SELF_REALPATH: Final[str | None] = _provenance.normalize_real_path(__file__)
+_PROVENANCE_REALPATH: Final[str | None] = _provenance.normalize_real_path(
+    getattr(_provenance, "__file__", "") or ""
+)
+_TAUHAULITY_PKG_ROOT: Final[str | None] = (
+    os.path.normcase(os.path.dirname(os.path.dirname(_SELF_REALPATH)))
+    if _SELF_REALPATH is not None
+    else None
+)
+_MAX_TAINT_CODE_ITEMS: Final[int] = 2048
+
+
+def _has_third_party_segment(path: str) -> bool:
+    """Return True when any exact path component matches ``_THIRD_PARTY_MARKERS``."""
+
+    parts = path.replace("\\", "/").lower().split("/")
+    return any(part in _THIRD_PARTY_MARKERS_SET for part in parts if part)
+
+
+def _is_tauhaulity_path(path: str) -> bool:
+    """Return True only when ``path`` resolves canonically under ``tauhaulity``."""
+
+    if not path or path.startswith("<") or _TAUHAULITY_PKG_ROOT is None:
+        return False
+    if _provenance._is_link_or_junction(path):
+        return False
+    canonical = _provenance.normalize_real_path(path)
+    if canonical is None:
+        return False
+    return _provenance._path_is_under(canonical, _TAUHAULITY_PKG_ROOT)
 
 
 def _coerce_path(value: Any) -> str | None:
@@ -287,18 +323,16 @@ def classify_origin(filename: str, root: Path | None = None) -> str:
     """
 
     normalized = filename.replace("\\", "/")
-    lowered = normalized.lower()
-    if lowered.endswith(_SELF_SUFFIX.replace("\\", "/").lower()):
+    if _is_self_filename(filename):
         return "runtime"
     if normalized.startswith("<"):
         return "builtin"
-    for marker in _THIRD_PARTY_MARKERS:
-        if marker in lowered:
-            return "third-party"
+    if _has_third_party_segment(normalized):
+        return "third-party"
     if root is not None:
         try:
-            candidate = os.path.realpath(normalized)
-            root_text = os.path.realpath(str(root))
+            candidate = os.path.normcase(os.path.realpath(normalized))
+            root_text = os.path.normcase(os.path.realpath(str(root)))
             if os.path.commonpath([candidate, root_text]) == root_text:
                 return "project"
         except (OSError, ValueError):
@@ -308,8 +342,9 @@ def classify_origin(filename: str, root: Path | None = None) -> str:
 
         stdlib = os.path.realpath(sysconfig.get_paths().get("stdlib", "") or "")
         if stdlib:
-            candidate = os.path.realpath(normalized)
-            if candidate.startswith(stdlib + os.sep) or candidate.startswith(stdlib + "/"):
+            candidate = os.path.normcase(os.path.realpath(normalized))
+            stdlib_norm = os.path.normcase(stdlib)
+            if _path_is_under(candidate, stdlib_norm):
                 return "stdlib"
     except (ImportError, OSError, ValueError):
         pass
@@ -322,6 +357,9 @@ def classify_origin(filename: str, root: Path | None = None) -> str:
 
 #: Extra project roots for provenance classification, os.pathsep separated.
 PROJECT_ROOTS_ENV: Final[str] = "TAUHAULITY_PROJECT_ROOTS"
+#: Optional sealed parent snapshot manifest path and SHA-256 digest for children.
+SNAPSHOT_ENV: Final[str] = _provenance.SNAPSHOT_ENV
+SNAPSHOT_DIGEST_ENV: Final[str] = _provenance.SNAPSHOT_DIGEST_ENV
 #: Comma separated module prefixes that are never blocked when enforcement is on.
 GUARD_ALLOW_ENV: Final[str] = "TAUHAULITY_GUARD_ALLOW"
 #: Master enforcement switch consumed by GuardPolicy.from_env.
@@ -340,6 +378,7 @@ DENY_RANSOM_BURST_ENV: Final[str] = "TAUHAULITY_DENY_RANSOM_BURST"
 
 #: Backup tampering enforcement switch (off by default).
 DENY_BACKUP_TAMPERING_ENV: Final[str] = "TAUHAULITY_DENY_BACKUP_TAMPERING"
+STRICT_SUFFIX_ALLOWLIST_ENV: Final[str] = "TAUHAULITY_STRICT_SUFFIX_ALLOWLIST"
 
 #: Ransom burst tracker limits. The capacity bounds process memory; the window and
 #: the threshold are policy fields so an embedding host can tune sensitivity.
@@ -420,6 +459,7 @@ _PROVENANCE_CACHE: dict[str, tuple[str, str]] = {}
 _PROVENANCE_CACHE_HITS: int = 0
 _PROVENANCE_CACHE_MISSES: int = 0
 _PROVENANCE_LOCK = threading.Lock()
+_STATE_LOCK = threading.RLock()
 _STDLIB_ROOTS_CACHE: tuple[str, ...] | None = None
 _PROJECT_ROOT_OVERRIDE: str | None = None
 
@@ -448,16 +488,19 @@ class Provenance:
     """Where an audited operation originated.
 
     Attributes:
-        kind: stdlib, project, site-packages or unknown.
+        kind: stdlib, project, site-packages, untrusted_external or unknown.
         path: Absolute path of the code object filename (unchanged for builtins).
         module: Module name from the frame globals, or a filename stem fallback.
         package: Top level package name for a site-packages frame, else empty.
+        trust: Allow-by-hash classification (stdlib, project, untrusted_external,
+            or empty when no snapshot is armed and origin is unverified).
     """
 
     kind: str
     path: str
     module: str
     package: str
+    trust: str = ""
 
     def as_dict(self) -> dict[str, str]:
         """Return a JSON friendly mapping used by denial records and dossiers."""
@@ -467,10 +510,15 @@ class Provenance:
             "path": self.path,
             "module": self.module,
             "package": self.package,
+            "trust": self.trust,
         }
 
 
-_UNKNOWN_PROVENANCE = Provenance("unknown", "", "", "")
+_UNKNOWN_PROVENANCE = Provenance("unknown", "", "", "", _provenance.ORIGIN_UNTRUSTED)
+_UNTRUSTED_DYNAMIC_PROVENANCE = Provenance(
+    "untrusted_external", "<string>", "<string>", "", _provenance.ORIGIN_UNTRUSTED
+)
+_STDLIB_PROVENANCE = Provenance("stdlib", "<stdlib>", "stdlib", "", _provenance.ORIGIN_STDLIB)
 
 
 @dataclass(frozen=True, slots=True)
@@ -625,20 +673,37 @@ class GuardPolicy:
             deny_egress_with_secrets=_env_flag(DENY_SECRET_EGRESS_ENV, True),
             deny_ransom_burst=_env_flag(DENY_RANSOM_BURST_ENV, False),
             deny_backup_tampering=_env_flag(DENY_BACKUP_TAMPERING_ENV, False),
-            strict_suffix_allowlist=_env_flag(
-                "TAUHAULITY_STRICT_SUFFIX_ALLOWLIST", False
-            ),
+            strict_suffix_allowlist=_env_flag(STRICT_SUFFIX_ALLOWLIST_ENV, False),
             burst_slow_window_s=slow_window,
             burst_slow_threshold=slow_threshold,
         )
 
     def allows(self, provenance: Provenance) -> bool:
-        """True when provenance is covered by an allowlist prefix."""
+        """True when provenance matches a verified self path or allowlisted package.
 
+        Never trusts mutable ``frame.f_globals['__name__']`` (``provenance.module``).
+        The built-in ``"tauhaulity"`` exemption applies only when
+        ``provenance.path`` resolves canonically inside ``_TAUHAULITY_PKG_ROOT``
+        without crossing a symlink or junction. User allowlist entries match
+        only ``provenance.package`` derived from canonical third-party
+        ``site-packages`` / ``dist-packages`` directory layout.
+        """
+
+        if (
+            provenance.trust == _provenance.ORIGIN_UNTRUSTED
+            and provenance.kind != "site-packages"
+        ):
+            return False
+        if _is_tauhaulity_path(provenance.path):
+            return True
+        if provenance.kind != "site-packages" or not provenance.package:
+            return False
+        pkg = provenance.package
         for prefix in self.allowlist:
-            for candidate in (provenance.module, provenance.package):
-                if candidate and (candidate == prefix or candidate.startswith(prefix + ".")):
-                    return True
+            if prefix == "tauhaulity":
+                continue
+            if pkg == prefix or pkg.startswith(prefix + "."):
+                return True
         return False
 
     def as_dict(self) -> dict[str, Any]:
@@ -665,11 +730,55 @@ class GuardPolicy:
 
 
 def _is_self_filename(filename: str) -> bool:
-    """True when a code object filename belongs to this module."""
+    """True only when ``filename`` resolves canonically to this exact module."""
 
-    return filename.replace("\\", "/").lower().endswith(
-        _SELF_SUFFIX.replace("\\", "/").lower()
-    )
+    if not filename or filename.startswith("<") or _SELF_REALPATH is None:
+        return False
+    if _provenance._is_link_or_junction(filename):
+        return False
+    return _provenance.normalize_real_path(filename) == _SELF_REALPATH
+
+
+def _is_provenance_filename(filename: str) -> bool:
+    """True only when ``filename`` resolves canonically to ``provenance.py``."""
+
+    if not filename or filename.startswith("<") or _PROVENANCE_REALPATH is None:
+        return False
+    if _provenance._is_link_or_junction(filename):
+        return False
+    return _provenance.normalize_real_path(filename) == _PROVENANCE_REALPATH
+
+
+def _ordered_snapshot_roots(
+    explicit_root: Path | str | None = None,
+    *,
+    env: Mapping[str, str] | None = None,
+) -> tuple[str, ...]:
+    """Return project roots prioritized so explicit roots beat cwd for budgets."""
+
+    candidates: list[str] = []
+    if explicit_root is not None:
+        candidates.append(str(explicit_root))
+    if _PROJECT_ROOT_OVERRIDE:
+        candidates.append(_PROJECT_ROOT_OVERRIDE)
+    source = os.environ if env is None else env
+    try:
+        raw = source.get(PROJECT_ROOTS_ENV, "")
+    except (OSError, TypeError):
+        raw = ""
+    for entry in raw.split(os.pathsep):
+        if entry.strip():
+            candidates.append(entry.strip())
+    try:
+        candidates.append(os.getcwd())
+    except OSError:
+        pass
+    roots: list[str] = []
+    for candidate in candidates:
+        normalized = _provenance.normalize_real_path(candidate)
+        if normalized and normalized not in roots:
+            roots.append(normalized)
+    return tuple(roots)
 
 
 def _normalized_path(text: str) -> str | None:
@@ -721,8 +830,7 @@ def _site_packages_roots() -> tuple[str, ...]:
         normalized = _normalized_path(entry)
         if normalized is None:
             continue
-        marker = normalized.replace("\\", "/").lower()
-        if any(token in marker for token in _THIRD_PARTY_MARKERS):
+        if _has_third_party_segment(normalized):
             if normalized not in roots:
                 roots.append(normalized)
     return tuple(roots)
@@ -732,8 +840,10 @@ def _stdlib_roots() -> tuple[str, ...]:
     """Return the interpreter's standard library roots, computed once."""
 
     global _STDLIB_ROOTS_CACHE
-    if _STDLIB_ROOTS_CACHE is not None:
-        return _STDLIB_ROOTS_CACHE
+    with _PROVENANCE_LOCK:
+        cached = _STDLIB_ROOTS_CACHE
+    if cached is not None:
+        return cached
     roots: list[str] = []
     try:
         import sysconfig
@@ -756,8 +866,10 @@ def _stdlib_roots() -> tuple[str, ...]:
                 roots.append(normalized)
     except (OSError, ValueError):
         pass
-    _STDLIB_ROOTS_CACHE = tuple(roots)
-    return _STDLIB_ROOTS_CACHE
+    result = tuple(roots)
+    with _PROVENANCE_LOCK:
+        _STDLIB_ROOTS_CACHE = result
+    return result
 
 
 def _path_is_under(candidate: str, root: str) -> bool:
@@ -806,7 +918,9 @@ def _classify_filename(filename: str) -> tuple[str, str]:
 
     global _PROVENANCE_CACHE_HITS, _PROVENANCE_CACHE_MISSES
     if filename.startswith("<"):
-        return "stdlib", ""
+        if _provenance.is_verified_frozen_stdlib(filename):
+            return "stdlib", ""
+        return "unknown", ""
     key = _normalized_path(filename)
     if key is None:
         return "unknown", ""
@@ -824,15 +938,13 @@ def _classify_filename(filename: str) -> tuple[str, str]:
     return result
 
 
-def _provenance_for_frame(frame: Any) -> Provenance:
-    """Build the Provenance of an already selected frame."""
+def _frame_module_and_path(frame: Any, filename: str) -> tuple[str, str]:
+    """Extract bounded module name and display path from a frame."""
 
-    filename = frame.f_code.co_filename
-    kind, package = _classify_filename(filename)
     module: Any = None
     try:
         module = frame.f_globals.get("__name__")
-    except (AttributeError, AttributeError, TypeError):
+    except (AttributeError, TypeError):
         module = None
     if not isinstance(module, str) or not module:
         base = filename.replace("\\", "/").rsplit("/", 1)[-1]
@@ -844,7 +956,55 @@ def _provenance_for_frame(frame: Any) -> Provenance:
             path = os.path.abspath(filename)
         except (OSError, ValueError):
             path = filename
-    return Provenance(kind, path, module[:120], package[:120])
+    return module[:120], path
+
+
+def _provenance_for_frame(frame: Any) -> Provenance:
+    """Build the Provenance of an already selected frame.
+
+    Preserves ``kind`` values (``stdlib``, ``project``, ``site-packages``,
+    ``unknown``) when no snapshot is armed, and overlays strict allow-by-hash
+    ``trust`` whenever a ``ProjectSnapshot`` is active.
+    """
+
+    filename = frame.f_code.co_filename
+    kind, package = _classify_filename(filename)
+    _policy, snapshot = guard._snapshot_state()
+    if snapshot is not None:
+        trust = _provenance.classify_origin_strict(
+            filename, snapshot, code=frame.f_code
+        )
+        if trust == _provenance.ORIGIN_UNTRUSTED and kind in {"project", "stdlib"}:
+            kind = "untrusted_external"
+    elif kind == "stdlib":
+        trust = _provenance.ORIGIN_STDLIB
+    elif kind in {"site-packages", "unknown"}:
+        trust = _provenance.ORIGIN_UNTRUSTED
+    else:
+        trust = ""
+    module, path = _frame_module_and_path(frame, filename)
+    return Provenance(kind, path, module, package[:120], trust)
+
+
+def _provenance_for_frame_strict(
+    frame: Any,
+    snapshot: _provenance.ProjectSnapshot | None,
+) -> Provenance:
+    """Build enforcement Provenance using live allow-by-hash verification."""
+
+    filename = frame.f_code.co_filename
+    kind, package = _classify_filename(filename)
+    trust = _provenance.classify_origin_strict(
+        filename, snapshot, code=frame.f_code
+    )
+    if trust == _provenance.ORIGIN_STDLIB:
+        kind = "stdlib"
+    elif trust == _provenance.ORIGIN_PROJECT:
+        kind = "project"
+    elif kind != "site-packages":
+        kind = "untrusted_external"
+    module, path = _frame_module_and_path(frame, filename)
+    return Provenance(kind, path, module, package[:120], trust)
 
 
 def _provenance_walk(frame: Any) -> Provenance:
@@ -877,7 +1037,7 @@ def _clear_provenance_cache() -> None:
         _PROVENANCE_CACHE.clear()
         _PROVENANCE_CACHE_HITS = 0
         _PROVENANCE_CACHE_MISSES = 0
-    _STDLIB_ROOTS_CACHE = None
+        _STDLIB_ROOTS_CACHE = None
 
 
 def resolve_provenance(depth_hint: int = 0) -> Provenance:
@@ -935,28 +1095,39 @@ def _format_target(event: str, args: tuple[Any, ...]) -> str:
     return "<unknown>"
 
 
-def _denial_message(kind: str, package: str, event: str, target: str, flag: str) -> str:
+def _denial_message(
+    kind: str,
+    package: str,
+    event: str,
+    target: str,
+    flag: str,
+    *,
+    origin_label: str = "site-packages",
+) -> str:
     """Return the exact English denial message for one policy violation.
 
-    The message names the package, the audited event, the target and the policy
-    flag that blocked it. It never contains file contents or secret values.
+    The message names the package or module origin, the audited event, the
+    target and the policy flag that blocked it. It never contains file contents
+    or secret values.
     """
 
     label = package or "unknown"
+    prefix = (
+        f"site-packages package '{label}'"
+        if origin_label == "site-packages"
+        else f"{origin_label} '{label}'"
+    )
     if kind == "sensitive_read":
         return (
-            f"Tauhaulity policy: site-packages package '{label}' blocked from reading "
+            f"Tauhaulity policy: {prefix} blocked from reading "
             f"credential material {target} by {flag} (event {event})"
         )
     if kind == "connect":
         return (
-            f"Tauhaulity policy: site-packages package '{label}' blocked from {event} "
+            f"Tauhaulity policy: {prefix} blocked from {event} "
             f"to {target} by {flag}"
         )
-    return (
-        f"Tauhaulity policy: site-packages package '{label}' blocked from {event} "
-        f"({target}) by {flag}"
-    )
+    return f"Tauhaulity policy: {prefix} blocked from {event} ({target}) by {flag}"
 
 
 # ---------------------------------------------------------------------------
@@ -1021,8 +1192,14 @@ _FALLBACK_BLOCKED_OPCODES: Final[frozenset[str]] = frozenset(
 
 _DESERIALIZATION_PATCHES: dict[tuple[str, str], tuple[Any, Any]] = {}
 _DESERIALIZATION_LOCK = threading.Lock()
-_SCANNER_IMPORT_DEPTH = 0
+_SCANNER_IMPORT_LOCAL = threading.local()
 _PICKLETOOLS_MODULE: Any = None
+
+
+def _scanner_import_depth() -> int:
+    """Return this thread's nested ``pickletools`` import depth."""
+
+    return int(getattr(_SCANNER_IMPORT_LOCAL, "depth", 0))
 
 
 def _pickletools_module() -> Any:
@@ -1030,24 +1207,25 @@ def _pickletools_module() -> Any:
 
     pickletools is imported by the first inspected stream rather than at module
     import, but the import machinery itself loads marshalled bytecode through the
-    wrapped marshal.loads. The depth flag tells the wrapper to pass those calls
-    through untouched while the scanner is still loading.
+    wrapped marshal.loads. The thread-local depth flag tells the wrapper to pass
+    only this thread's import calls through untouched while the scanner loads.
 
     Returns:
         The pickletools module, or None when it cannot be imported.
     """
 
-    global _PICKLETOOLS_MODULE, _SCANNER_IMPORT_DEPTH
+    global _PICKLETOOLS_MODULE
     module = _PICKLETOOLS_MODULE
     if module is not None:
         return module
-    _SCANNER_IMPORT_DEPTH += 1
+    prev = _scanner_import_depth()
+    _SCANNER_IMPORT_LOCAL.depth = prev + 1
     try:
         import pickletools as module
     except ImportError:
         return None
     finally:
-        _SCANNER_IMPORT_DEPTH -= 1
+        _SCANNER_IMPORT_LOCAL.depth = prev
     _PICKLETOOLS_MODULE = module
     return module
 
@@ -1174,21 +1352,23 @@ def _resolved_trusted_paths(policy: GuardPolicy) -> tuple[str, ...]:
 
 
 def _source_is_trusted(source: str | None, policy: GuardPolicy) -> bool:
-    """True when a deserialization source path is trusted or project owned."""
+    """True when a deserialization source resolves canonically under a trusted root."""
 
     if not source:
         return False
     text = str(source)
     if not text or text.startswith("<"):
         return False
-    normalized = _normalized_path(text)
+    normalized = _provenance.normalize_real_path(text)
     if normalized is None:
         return False
     for root in _resolved_trusted_paths(policy):
-        if _path_is_under(normalized, root):
+        root_real = _provenance.normalize_real_path(root)
+        if root_real is not None and _path_is_under(normalized, root_real):
             return True
     for root in _project_roots():
-        if _path_is_under(normalized, root):
+        root_real = _provenance.normalize_real_path(root)
+        if root_real is not None and _path_is_under(normalized, root_real):
             return True
     return False
 
@@ -1428,14 +1608,16 @@ def _make_deserializer_wrapper(call_name: str, mode: str, original: Any) -> Any:
 
     def guarded(*args: Any, **kwargs: Any) -> Any:
         target_guard = guard
-        if not target_guard.active or _SCANNER_IMPORT_DEPTH:
+        if not target_guard.active or _scanner_import_depth():
             return original(*args, **kwargs)
         policy = target_guard.policy
         if not policy.deny_unsafe_deserialization:
             return original(*args, **kwargs)
         try:
             decision = _inspect_deserialization(call_name, mode, args, kwargs, policy)
-        except BaseException:
+        except (KeyboardInterrupt, SystemExit, NameError):
+            raise
+        except Exception:
             return original(*args, **kwargs)
         if decision.allowed:
             return original(*args, **kwargs)
@@ -2009,7 +2191,9 @@ def _make_egress_wrapper(
             return original(socket_object, *args, **kwargs)
         try:
             match = _outbound_match(style, args, kwargs, _egress_window(policy))
-        except BaseException:
+        except (KeyboardInterrupt, SystemExit, NameError):
+            raise
+        except Exception:
             match = None
         if match is None:
             return original(socket_object, *args, **kwargs)
@@ -2693,12 +2877,16 @@ class AuditGuard:
         self._sequence = 0
         self._violations = 0
         self._errors = 0
-        self._busy = 0
+        self._busy_local = threading.local()
+        self._snapshot: _provenance.ProjectSnapshot | None = None
         self._honeypot_paths: frozenset[str] = frozenset()
         self._honeypot_ring: deque[dict[str, Any]] = deque(maxlen=HONEYPOT_RING_SIZE)
         self._honeypot_count = 0
         self._honeypot_sequence = 0
         self._policy: GuardPolicy = GuardPolicy()
+        self._taint_lock = threading.Lock()
+        self._tainted_codes: weakref.WeakSet[types.CodeType] = weakref.WeakSet()
+        self._stdlib_codegen_codes: weakref.WeakSet[types.CodeType] = weakref.WeakSet()
         self._denials: deque[dict[str, Any]] = deque(maxlen=_DENIAL_RING_SIZE)
         self._denials_count = 0
         self._blocked_count = 0
@@ -2706,6 +2894,153 @@ class AuditGuard:
         self._watch_counts: dict[str, int] = {"deserialization": 0, "secret_egress": 0}
         self._burst = BurstTracker()
         self._burst_events = 0
+
+    def _snapshot_state(
+        self,
+    ) -> tuple[GuardPolicy, _provenance.ProjectSnapshot | None]:
+        """Read ``(policy, snapshot)`` consistently under ``self._lock``."""
+
+        with self._lock:
+            return self._policy, self._snapshot
+
+    def _is_code_tainted(self, code: object) -> bool:
+        """Return True when ``code`` originated from untrusted ``exec``/``eval``."""
+
+        if not isinstance(code, types.CodeType):
+            return False
+        with self._taint_lock:
+            return code in self._tainted_codes
+
+    def _is_stdlib_codegen_code(self, code: object) -> bool:
+        """Return True when ``code`` came from verified namedtuple/dataclass codegen."""
+
+        if not isinstance(code, types.CodeType):
+            return False
+        with self._taint_lock:
+            return code in self._stdlib_codegen_codes and code not in self._tainted_codes
+
+    def _taint_code_tree(self, root_code: types.CodeType) -> None:
+        """Mark ``root_code`` and nested constant code objects as untrusted."""
+
+        collected: list[types.CodeType] = []
+        seen: set[types.CodeType] = set()
+        stack: list[types.CodeType] = [root_code]
+        while stack and len(collected) < _MAX_TAINT_CODE_ITEMS:
+            current = stack.pop()
+            if current in seen:
+                continue
+            seen.add(current)
+            collected.append(current)
+            for const in current.co_consts:
+                if isinstance(const, types.CodeType) and const not in seen:
+                    stack.append(const)
+        with self._taint_lock:
+            for item in collected:
+                self._tainted_codes.add(item)
+
+    def _is_trusted_import_exec(self, frame: Any) -> bool:
+        """True only when ``exec`` is invoked by real frozen ``importlib`` loading."""
+
+        if frame is None:
+            return False
+        try:
+            code0 = frame.f_code
+            fn0 = code0.co_filename
+            name0 = code0.co_name
+            back = frame.f_back
+        except (AttributeError, ValueError):
+            return False
+        if (
+            fn0 == "<frozen importlib._bootstrap>"
+            and name0 == "_call_with_frames_removed"
+            and _provenance.is_verified_frozen_stdlib(fn0, code=code0)
+            and back is not None
+        ):
+            try:
+                code1 = back.f_code
+                fn1 = code1.co_filename
+                name1 = code1.co_name
+            except (AttributeError, ValueError):
+                return False
+            return (
+                fn1 == "<frozen importlib._bootstrap_external>"
+                and name1 == "exec_module"
+                and _provenance.is_verified_frozen_stdlib(fn1, code=code1)
+            )
+        return False
+
+    def _is_stdlib_codegen_frame(
+        self,
+        frame: Any,
+        snapshot: _provenance.ProjectSnapshot | None,
+    ) -> bool:
+        """True when ``exec`` is run by genuine stdlib namedtuple/dataclass helpers."""
+
+        if frame is None:
+            return False
+        try:
+            code = frame.f_code
+            filename = code.co_filename
+            func_name = code.co_name
+        except (AttributeError, ValueError):
+            return False
+        if self._is_code_tainted(code):
+            return False
+        if (
+            _provenance.classify_origin_strict(filename, snapshot, code=code)
+            != _provenance.ORIGIN_STDLIB
+        ):
+            return False
+        canonical = _provenance.normalize_real_path(filename)
+        if canonical is None:
+            return False
+        norm = canonical.replace("\\", "/").lower()
+        if func_name == "namedtuple" and norm.endswith("/collections/__init__.py"):
+            return True
+        if func_name == "_create_fn" and norm.endswith("/dataclasses.py"):
+            return True
+        return False
+
+    def _observe_exec_event(
+        self,
+        args: tuple[Any, ...],
+        snapshot: _provenance.ProjectSnapshot | None,
+    ) -> None:
+        """Taint dynamically executed code objects outside trusted importlib loads."""
+
+        if not args or not isinstance(args[0], types.CodeType):
+            return
+        code_obj = args[0]
+        try:
+            frame = sys._getframe(1)
+        except (AttributeError, ValueError):
+            self._taint_code_tree(code_obj)
+            return
+        caller = None
+        for _ in range(_MAX_FRAME_WALK):
+            if frame is None:
+                break
+            try:
+                filename = frame.f_code.co_filename
+            except (AttributeError, ValueError):
+                break
+            if (
+                not self._is_code_tainted(frame.f_code)
+                and (_is_self_filename(filename) or _is_provenance_filename(filename))
+            ):
+                frame = frame.f_back
+                continue
+            caller = frame
+            break
+        if self._is_trusted_import_exec(caller):
+            return
+        if code_obj.co_filename == "<string>" and self._is_stdlib_codegen_frame(
+            caller, snapshot
+        ):
+            with self._taint_lock:
+                self._stdlib_codegen_codes.add(code_obj)
+            return
+        self._taint_code_tree(code_obj)
 
     def install(self, enforce: bool = False, root: Path | None = None) -> None:
         """Arm the guard, adding the audit hook on first use.
@@ -2719,57 +3054,110 @@ class AuditGuard:
         sys.addaudithook the guard stays dormant instead of raising.
         """
 
-        self.apply_policy(replace(self._policy, enforce=bool(enforce)), root=root)
+        with _STATE_LOCK:
+            current_policy, _snap = self._snapshot_state()
+            self.apply_policy(
+                replace(current_policy, enforce=bool(enforce)), root=root
+            )
 
-    def apply_policy(self, policy: GuardPolicy, root: Path | None = None) -> None:
-        """Arm the guard with a complete policy and optionally a project root.
+    def apply_policy(
+        self,
+        policy: GuardPolicy,
+        root: Path | None = None,
+        *,
+        snapshot: _provenance.ProjectSnapshot | None = None,
+        _restore_snapshot: bool = False,
+    ) -> None:
+        """Arm the guard with a complete policy, project root, and optional snapshot.
+
+        When ``policy.enforce`` is True and no explicit snapshot is supplied,
+        loads a sealed parent snapshot from ``TAUHAULITY_PROJECT_SNAPSHOT`` if
+        present or builds a fresh immutable SHA-256 snapshot over project roots
+        before arming. When ``policy.enforce`` is False and no snapshot is
+        supplied, any prior snapshot is cleared so stale state never leaks into
+        watch mode or child propagation.
 
         Raises:
-            TypeError: When policy is not a GuardPolicy instance.
+            TypeError: When policy is not a GuardPolicy or snapshot is invalid.
         """
 
         global _PROJECT_ROOT_OVERRIDE
         if not isinstance(policy, GuardPolicy):
             raise TypeError("policy must be a GuardPolicy")
-        if root is not None:
+        if snapshot is not None and not isinstance(snapshot, _provenance.ProjectSnapshot):
+            raise TypeError("snapshot must be a ProjectSnapshot")
+        with _STATE_LOCK:
+            if root is not None:
+                try:
+                    resolved_root: Path | None = Path(root).resolve()
+                except (OSError, ValueError):
+                    resolved_root = Path(root)
+            else:
+                resolved_root = self._root
+
+            # Suppress recursive open events while loading/building the snapshot
+            # if the audit hook is already installed from an earlier call.
+            previous_depth = getattr(self._busy_local, "depth", 0)
+            self._busy_local.depth = 1
             try:
-                self._root = Path(root).resolve()
-            except (OSError, ValueError):
-                self._root = Path(root)
-        self._policy = policy
-        _PROJECT_ROOT_OVERRIDE = str(self._root) if self._root is not None else None
-        self.active = True
-        self._ensure_hook()
-        if policy.deny_unsafe_deserialization:
-            _install_deserialization_gate()
-        else:
-            unpatch_deserialization()
-        if policy.deny_egress_with_secrets:
-            _install_egress_gate()
-        else:
-            unpatch_egress()
+                _PROJECT_ROOT_OVERRIDE = (
+                    str(resolved_root) if resolved_root is not None else None
+                )
+                if snapshot is not None:
+                    next_snapshot: _provenance.ProjectSnapshot | None = snapshot
+                elif _restore_snapshot:
+                    next_snapshot = None
+                elif policy.enforce:
+                    loaded = _provenance.load_snapshot_from_env()
+                    if loaded is not None:
+                        next_snapshot = loaded
+                    else:
+                        next_snapshot = _provenance.build_project_snapshot(
+                            _ordered_snapshot_roots(resolved_root)
+                        )
+                else:
+                    next_snapshot = None
+
+                with self._lock:
+                    self._root = resolved_root
+                    self._snapshot = next_snapshot
+                    self._policy = policy
+                    self.active = True
+                self._ensure_hook()
+                if policy.deny_unsafe_deserialization:
+                    _install_deserialization_gate()
+                else:
+                    unpatch_deserialization()
+                if policy.deny_egress_with_secrets:
+                    _install_egress_gate()
+                else:
+                    unpatch_egress()
+            finally:
+                self._busy_local.depth = previous_depth
 
     def _ensure_hook(self) -> None:
-        """Add the audit callback once, leaving the guard dormant if impossible."""
+        """Add the audit callback once under ``_STATE_LOCK``."""
 
-        if self.installed:
-            return
-        add_hook = getattr(sys, "addaudithook", None)
-        if not callable(add_hook):
-            self.active = False
-            return
-        try:
-            add_hook(self._on_audit)
-        except (RuntimeError, TypeError, ValueError):
-            self.active = False
-            return
-        self.installed = True
+        with _STATE_LOCK:
+            if self.installed:
+                return
+            add_hook = getattr(sys, "addaudithook", None)
+            if not callable(add_hook):
+                self.active = False
+                return
+            try:
+                add_hook(self._on_audit)
+            except (RuntimeError, TypeError, ValueError):
+                self.active = False
+                return
+            self.installed = True
 
     @property
     def policy(self) -> GuardPolicy:
         """The active enforcement policy."""
 
-        return self._policy
+        policy, _snap = self._snapshot_state()
+        return policy
 
     def deactivate(self) -> None:
         """Put the guard to sleep; the hook stays registered but does nothing."""
@@ -2779,7 +3167,7 @@ class AuditGuard:
     def enforce_enabled(self) -> bool:
         """True when policy violations raise PermissionError."""
 
-        return bool(self._policy.enforce)
+        return bool(self.policy.enforce)
 
     def reset(self) -> None:
         """Clear recorded events and counters without touching the install state."""
@@ -2816,17 +3204,25 @@ class AuditGuard:
             errors = self._errors
             sequence = self._sequence
             watch_counts = dict(self._watch_counts)
-        with self._lock:
             denials_count = self._denials_count
             blocked_events = self._blocked_count
             denial_ring_size = len(self._denials)
+            honeypot_paths = len(self._honeypot_paths)
+            honeypot_alerts = self._honeypot_count
+            burst_events = self._burst_events
+            burst_verdicts = self._burst.verdicts
+            burst_tracker_size = self._burst.size
+            snap = self._snapshot
+            policy = self._policy
+            root_val = self._root
+        with _PROVENANCE_LOCK:
             provenance_hits = _PROVENANCE_CACHE_HITS
             provenance_misses = _PROVENANCE_CACHE_MISSES
         return {
             "installed": self.installed,
             "active": self.active,
-            "enforce": self._policy.enforce,
-            "root": str(self._root) if self._root is not None else None,
+            "enforce": policy.enforce,
+            "root": str(root_val) if root_val is not None else None,
             "watched": sorted(WATCHED_EVENTS),
             "recorded": recorded,
             "ring_size": ring_size,
@@ -2836,22 +3232,25 @@ class AuditGuard:
             "counts": counts,
             "violations": violations,
             "errors": errors,
-            "honeypot_paths": len(self._honeypot_paths),
-            "honeypot_alerts": self._honeypot_count,
+            "honeypot_paths": honeypot_paths,
+            "honeypot_alerts": honeypot_alerts,
             "denials": denials_count,
             "blocked_events": blocked_events,
             "denial_ring_size": denial_ring_size,
             "provenance_cache_hits": provenance_hits,
             "provenance_cache_misses": provenance_misses,
+            "provenance_snapshot_armed": snap is not None,
+            "provenance_snapshot_files": snap.files_hashed if snap is not None else 0,
+            "provenance_snapshot_truncated": snap.truncated if snap is not None else False,
             "deserialization_gate_active": deserialization_gate_active(),
             "deserialization_watch_events": watch_counts.get("deserialization", 0),
             "egress_gate_active": egress_gate_active(),
             "secret_registry_size": secret_registry_size(),
             "secret_egress_watch_events": watch_counts.get("secret_egress", 0),
-            "burst_events": self._burst_events,
-            "burst_verdicts": self._burst.verdicts,
-            "burst_tracker_size": self._burst.size,
-            "policy": self._policy.as_dict(),
+            "burst_events": burst_events,
+            "burst_verdicts": burst_verdicts,
+            "burst_tracker_size": burst_tracker_size,
+            "policy": policy.as_dict(),
         }
 
     def events(self, limit: int = 32) -> list[dict[str, Any]]:
@@ -2894,13 +3293,16 @@ class AuditGuard:
         suffix set and the last verdict (paths only, never file contents).
         """
 
-        summary = self._burst.snapshot()
+        with self._lock:
+            policy = self._policy
+            summary = self._burst.snapshot()
+            burst_events = self._burst_events
         summary.update(
             {
-                "burst_events": self._burst_events,
-                "window_s": float(self._policy.burst_window_s),
-                "threshold": self._policy.burst_threshold,
-                "deny_ransom_burst": self._policy.deny_ransom_burst,
+                "burst_events": burst_events,
+                "window_s": float(policy.burst_window_s),
+                "threshold": policy.burst_threshold,
+                "deny_ransom_burst": policy.deny_ransom_burst,
             }
         )
         return summary
@@ -3000,9 +3402,7 @@ class AuditGuard:
             return "unknown"
         while frame is not None:
             filename = frame.f_code.co_filename
-            if not filename.replace(chr(92), "/").lower().endswith(
-                _SELF_SUFFIX.replace(chr(92), "/").lower()
-            ):
+            if not _is_self_filename(filename):
                 module = frame.f_globals.get("__name__")
                 if isinstance(module, str) and module:
                     return module[:120]
@@ -3024,23 +3424,31 @@ class AuditGuard:
             return
         if event not in WATCHED_EVENTS:
             return
-        if self._busy:
+        if getattr(self._busy_local, "depth", 0):
             return
-        self._busy = 1
+        self._busy_local.depth = 1
         try:
             if event == "open" and self._honeypot_paths:
                 self._check_honeypot(args)
             self._record(event, args)
             if event in _WRITE_EVENTS:
                 self._observe_write_event(event, args)
-            if self._policy.enforce and event in _ENFORCEMENT_EVENTS:
-                self._enforce_event(event, args)
-        except PermissionError:
+            if event == "exec" or event in _ENFORCEMENT_EVENTS:
+                policy, snapshot = self._snapshot_state()
+                if policy.enforce:
+                    if event == "exec":
+                        self._observe_exec_event(args, snapshot)
+                    else:
+                        self._enforce_event(
+                            event, args, policy=policy, snapshot=snapshot
+                        )
+        except (PermissionError, KeyboardInterrupt, SystemExit, NameError):
             raise
-        except BaseException:
-            self._errors += 1
+        except Exception:
+            with self._lock:
+                self._errors += 1
         finally:
-            self._busy = 0
+            self._busy_local.depth = 0
 
     def _record(self, event: str, args: tuple[Any, ...]) -> None:
         """Append one event to the bounded ring and bump its counter."""
@@ -3094,84 +3502,138 @@ class AuditGuard:
             return f"{event} <uninspectable>"
         return event
 
-    def _enforce_provenance(self) -> Provenance:
-        """Return the initiating frame's provenance for enforcement.
+    def _enforce_provenance(
+        self,
+        *,
+        snapshot: _provenance.ProjectSnapshot | None = None,
+        _snapshot_provided: bool = False,
+    ) -> Provenance:
+        """Return the initiating frame's provenance under allow-by-hash rules.
 
         Many audited operations are wrapped by a standard library Python frame:
         subprocess.Popen raises its event inside subprocess.py, socket.getaddrinfo
         inside socket.py, and pathlib-based reads raise "open" inside pathlib.py.
-        The immediate caller is therefore the interpreter, not the package, and a
-        literal first-frame rule would let a package bypass the gate by using the
-        stdlib wrapper. The walk skips interpreter frames and stops at the first
-        project, site-packages or unknown frame, which is the code that actually
-        initiated the operation. It stays bounded to twelve frames.
+        Dynamic ``<string>`` frames (from ``exec()``/``eval()``) are walked past
+        only for attribution and never promoted to ``ORIGIN_PROJECT`` unless the
+        code object came from verified stdlib ``collections.namedtuple`` or
+        ``dataclasses._create_fn`` code generation. Any code object tainted by
+        an untrusted ``exec``/``eval`` fails closed immediately even if it
+        forges ``co_filename`` to match stdlib, a project file, or this guard.
 
         sys._getframe itself raises the "sys._getframe" audit event, which
-        re-enters the hook; the busy flag makes that nested call a no-op.
+        re-enters the hook; the per-thread busy flag makes that nested call a
+        no-op without dropping events on concurrent threads.
         """
 
         try:
             frame = sys._getframe(1)
         except (AttributeError, ValueError):
             return _UNKNOWN_PROVENANCE
+        if not _snapshot_provided:
+            _policy, snapshot = self._snapshot_state()
+        saw_dynamic = False
+        saw_stdlib = False
         for _ in range(_MAX_FRAME_WALK):
             if frame is None:
                 break
             try:
-                filename = frame.f_code.co_filename
+                code = frame.f_code
+                filename = code.co_filename
             except (AttributeError, ValueError):
                 break
-            if _is_self_filename(filename):
+            if self._is_code_tainted(code):
+                module, _path = _frame_module_and_path(frame, filename)
+                return Provenance(
+                    "untrusted_external",
+                    "<tainted>",
+                    module,
+                    "",
+                    _provenance.ORIGIN_UNTRUSTED,
+                )
+            if _is_self_filename(filename) or _is_provenance_filename(filename):
                 frame = frame.f_back
                 continue
-            provenance = _provenance_for_frame(frame)
-            if provenance.kind == "stdlib":
+            if _provenance.is_dynamic_filename(filename):
+                if self._is_stdlib_codegen_code(code):
+                    frame = frame.f_back
+                    continue
+                saw_dynamic = True
                 frame = frame.f_back
                 continue
+            provenance = _provenance_for_frame_strict(frame, snapshot)
+            if provenance.trust == _provenance.ORIGIN_STDLIB:
+                saw_stdlib = True
+                frame = frame.f_back
+                continue
+            if saw_dynamic and provenance.trust == _provenance.ORIGIN_PROJECT:
+                return _UNTRUSTED_DYNAMIC_PROVENANCE
             return provenance
+        if frame is None and saw_stdlib and not saw_dynamic:
+            return _STDLIB_PROVENANCE
+        if saw_dynamic:
+            return _UNTRUSTED_DYNAMIC_PROVENANCE
         return _UNKNOWN_PROVENANCE
 
-    def _enforce_event(self, event: str, args: tuple[Any, ...]) -> None:
-        """Block a policy violation from a site-packages frame.
+    def _enforce_event(
+        self,
+        event: str,
+        args: tuple[Any, ...],
+        *,
+        policy: GuardPolicy | None = None,
+        snapshot: _provenance.ProjectSnapshot | None = None,
+    ) -> None:
+        """Block a policy violation from any frame lacking verified trust.
 
         The sensitive-read branch first applies the cheap path and mode tests, and
         only then resolves provenance. The network and subprocess branches resolve
         provenance first because those events are rare and there is no cheaper
-        discriminator.
+        discriminator. Allow-by-hash permits only ``stdlib`` and snapshot-verified
+        ``project`` frames (plus explicit ``GuardPolicy.allowlist`` entries).
 
         Raises:
             PermissionError: When the active policy blocks the operation.
         """
 
+        snapshot_provided = policy is not None
+        if policy is None:
+            policy, snapshot = self._snapshot_state()
         if event == "open":
-            if not self._policy.deny_sensitive_reads or not args:
+            if not policy.deny_sensitive_reads or not args:
                 return
             path_text = _coerce_path(args[0])
             if path_text is None or not is_sensitive_path(path_text):
                 return
             if not _is_read_mode(args[1] if len(args) > 1 else None):
                 return
-            provenance = self._enforce_provenance()
-            if provenance.kind != "site-packages" or self._policy.allows(provenance):
+            provenance = self._enforce_provenance(
+                snapshot=snapshot, _snapshot_provided=snapshot_provided
+            )
+            if provenance.trust in (_provenance.ORIGIN_STDLIB, _provenance.ORIGIN_PROJECT):
+                return
+            if policy.allows(provenance):
                 return
             self._deny(
                 "sensitive_read", event, path_text[:160], provenance, "deny_sensitive_reads"
             )
             return
         if event in _CONNECT_EVENTS:
-            if not self._policy.deny_third_party_connect:
+            if not policy.deny_third_party_connect:
                 return
             kind = "connect"
             flag = "deny_third_party_connect"
         elif event in _SUBPROCESS_EVENTS:
-            if not self._policy.deny_third_party_subprocess:
+            if not policy.deny_third_party_subprocess:
                 return
             kind = "subprocess"
             flag = "deny_third_party_subprocess"
         else:
             return
-        provenance = self._enforce_provenance()
-        if provenance.kind != "site-packages" or self._policy.allows(provenance):
+        provenance = self._enforce_provenance(
+            snapshot=snapshot, _snapshot_provided=snapshot_provided
+        )
+        if provenance.trust in (_provenance.ORIGIN_STDLIB, _provenance.ORIGIN_PROJECT):
+            return
+        if policy.allows(provenance):
             return
         self._deny(kind, event, _format_target(event, args), provenance, flag)
 
@@ -3197,8 +3659,14 @@ class AuditGuard:
             PermissionError: Always, with the exact English policy message.
         """
 
+        origin_label = (
+            "site-packages"
+            if provenance.kind == "site-packages"
+            else "untrusted external module"
+        )
+        display_label = provenance.package or provenance.module or "unknown"
         final_message = message or _denial_message(
-            kind, provenance.package, event, target, flag
+            kind, display_label, event, target, flag, origin_label=origin_label
         )
         detail_prefix = {
             "sensitive_read": "blocked sensitive read",
@@ -3329,23 +3797,28 @@ class AuditGuard:
         kind = _WRITE_KIND.get(event)
         if kind is None:
             return
+        policy, _snap = self._snapshot_state()
         try:
             source = _coerce_path(args[0]) if args else None
             target = None
             if kind == "rename" and len(args) > 1:
                 target = _coerce_path(args[1])
-            verdict = self._burst.observe(
-                kind,
-                source or "",
-                target or "",
-                now=time.monotonic(),
-                window_s=self._policy.burst_window_s,
-                threshold=self._policy.burst_threshold,
-                slow_window_s=self._policy.burst_slow_window_s,
-                slow_threshold=self._policy.burst_slow_threshold,
-            )
-        except BaseException:
-            self._errors += 1
+            with self._lock:
+                verdict = self._burst.observe(
+                    kind,
+                    source or "",
+                    target or "",
+                    now=time.monotonic(),
+                    window_s=policy.burst_window_s,
+                    threshold=policy.burst_threshold,
+                    slow_window_s=policy.burst_slow_window_s,
+                    slow_threshold=policy.burst_slow_threshold,
+                )
+        except (KeyboardInterrupt, SystemExit, NameError):
+            raise
+        except Exception:
+            with self._lock:
+                self._errors += 1
             return
         if verdict is not None:
             self._record_ransom_burst(verdict)
@@ -3365,9 +3838,13 @@ class AuditGuard:
             mode = args[1] if len(args) > 1 else None
             if not _is_write_mode(mode):
                 return
-            verdict = self._burst.observe_inplace(path, now=time.monotonic())
-        except BaseException:
-            self._errors += 1
+            with self._lock:
+                verdict = self._burst.observe_inplace(path, now=time.monotonic())
+        except (KeyboardInterrupt, SystemExit, NameError):
+            raise
+        except Exception:
+            with self._lock:
+                self._errors += 1
             return
         if verdict is not None:
             self._record_ransom_burst(verdict)
@@ -3381,7 +3858,10 @@ class AuditGuard:
         the threshold raises, after the record is written.
         """
 
-        provenance = self._enforce_provenance()
+        policy, snapshot = self._snapshot_state()
+        provenance = self._enforce_provenance(
+            snapshot=snapshot, _snapshot_provided=True
+        )
         detection = (
             f"ransomware-shaped write burst detected: {verdict.volume} destructive "
             f"operations in {verdict.window_s:.1f}s with {verdict.dominance:.0%} of "
@@ -3391,9 +3871,10 @@ class AuditGuard:
         if "kind" in extra:
             extra["burst_kind"] = extra.pop("kind")
         extra["flag"] = "deny_ransom_burst"
-        enforce = self._policy.enforce and self._policy.deny_ransom_burst
+        enforce = policy.enforce and policy.deny_ransom_burst
         message = detection + (" by deny_ransom_burst" if enforce else "")
-        self._burst_events += 1
+        with self._lock:
+            self._burst_events += 1
         self._record_watch_denial(
             "ransom_burst",
             "ransom_burst",
@@ -3418,10 +3899,27 @@ def _is_read_mode(mode: Any) -> bool:
     if isinstance(mode, str):
         lowered = mode.lower()
         return not any(flag in lowered for flag in ("w", "a", "x", "+"))
-    if isinstance(mode, int):
+    if isinstance(mode, int) and not isinstance(mode, bool):
         write_flags = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
         return (mode & write_flags) == 0
     return True
+
+
+def _is_write_mode(mode: Any) -> bool:
+    """Return True when the audited open mode expresses write or mutation intent.
+
+    Accepts a Python mode string (``"w"``, ``"a"``, ``"x"``, ``"+"``) or raw
+    ``os.open`` integer flags (excluding ``bool``). Unknown values return
+    ``False`` so read opens never inflate the in-place write burst tracker.
+    """
+
+    if isinstance(mode, str):
+        lowered = mode.lower()
+        return any(flag in lowered for flag in ("w", "a", "x", "+"))
+    if isinstance(mode, int) and not isinstance(mode, bool):
+        write_flags = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
+        return (mode & write_flags) != 0
+    return False
 
 
 guard = AuditGuard()
@@ -3486,10 +3984,18 @@ def denials(limit: int = 32) -> list[dict[str, Any]]:
     return guard.denials(limit)
 
 
+def project_snapshot() -> _provenance.ProjectSnapshot | None:
+    """Return the active allow-by-hash project snapshot, or ``None``."""
+
+    _policy, snap = guard._snapshot_state()
+    return snap
+
+
 def arm_shield(
     policy: GuardPolicy | None = None,
     *,
     secret_files: Iterable[str | os.PathLike[str]] = (),
+    snapshot: _provenance.ProjectSnapshot | None = None,
 ) -> None:
     """Arm the process wide containment shield for embedding.
 
@@ -3501,44 +4007,68 @@ def arm_shield(
             When empty, TAUHAULITY_EGRESS_SECRETS (os.pathsep separated) is used,
             and if that is unset too the project .env is used when it exists.
             Values are registered with the label "env" and never logged.
+        snapshot: Optional pre-built immutable ``ProjectSnapshot`` to enforce
+            allow-by-hash provenance against.
     """
 
-    guard.apply_policy(policy if policy is not None else GuardPolicy.from_env())
-    _load_egress_secret_sources(secret_files)
+    guard.apply_policy(
+        policy if policy is not None else GuardPolicy.from_env(),
+        snapshot=snapshot,
+    )
+    # The guard harvesting its own configured secret files into the egress
+    # registry must not be blocked or recorded as a caller sensitive_read even
+    # when arm_shield() is invoked from a dynamic <string> frame (python -c).
+    previous_depth = getattr(guard._busy_local, "depth", 0)
+    guard._busy_local.depth = 1
+    try:
+        _load_egress_secret_sources(secret_files)
+    finally:
+        guard._busy_local.depth = previous_depth
 
 
 @contextmanager
-def shield(policy: GuardPolicy | None = None) -> Iterator[AuditGuard]:
+def shield(
+    policy: GuardPolicy | None = None,
+    *,
+    snapshot: _provenance.ProjectSnapshot | None = None,
+) -> Iterator[AuditGuard]:
     """Scope an enforcement policy to one block without leaking it.
 
-    The guard is installed on entry and the previous policy is restored on exit.
-    When the guard was dormant before the block it is deactivated again, because
-    an embedding host should not be left with an armed containment layer it did
-    not ask for.
+    The guard is installed on entry and the previous policy and snapshot are
+    restored on exit. When the guard was dormant before the block it is
+    deactivated again, because an embedding host should not be left with an
+    armed containment layer it did not ask for.
 
     Parameters:
         policy: Policy to apply inside the block; defaults to GuardPolicy.from_env().
+        snapshot: Optional pre-built immutable ``ProjectSnapshot`` for the block.
 
     Yields:
         The module level AuditGuard so the block can inspect denials and stats.
     """
 
     active_policy = policy if policy is not None else GuardPolicy.from_env()
-    previous_policy = guard.policy
-    was_active = guard.active
-    gate_was_active = deserialization_gate_active()
-    egress_gate_was_active = egress_gate_active()
-    guard.apply_policy(active_policy)
+    with _STATE_LOCK:
+        previous_policy, previous_snapshot = guard._snapshot_state()
+        was_active = guard.active
+        gate_was_active = deserialization_gate_active()
+        egress_gate_was_active = egress_gate_active()
+        guard.apply_policy(active_policy, snapshot=snapshot)
     try:
         yield guard
     finally:
-        guard.apply_policy(previous_policy)
-        if not gate_was_active:
-            unpatch_deserialization()
-        if not egress_gate_was_active:
-            unpatch_egress()
-        if not was_active:
-            guard.deactivate()
+        with _STATE_LOCK:
+            guard.apply_policy(
+                previous_policy,
+                snapshot=previous_snapshot,
+                _restore_snapshot=(previous_snapshot is None),
+            )
+            if not gate_was_active:
+                unpatch_deserialization()
+            if not egress_gate_was_active:
+                unpatch_egress()
+            if not was_active:
+                guard.deactivate()
 
 
 def propagation_sitecustomize(directory: Path | None = None) -> Path:
@@ -3604,6 +4134,7 @@ def guard_propagation(
     result = dict(env)
     if _bootstrap.is_propagated(result):
         return result
+    created_shim = directory is None or not Path(directory).exists()
     shim = _bootstrap.materialise(directory)
     result = _bootstrap.apply_env(result, shim)
     # The mirror never weakens what the caller asked for. Reading audit_hook arms a
@@ -3611,7 +4142,12 @@ def guard_propagation(
     # arming enforcement (the CLI does exactly that) would otherwise see its own
     # TAUHAULITY_ENFORCE=1 overwritten with the dormant 0, and the child would
     # watch instead of enforce. A flag is therefore on when either side says on.
-    policy = guard.policy if guard.active else None
+    with guard._lock:
+        guard_active = guard.active
+        active_policy = guard._policy
+        active_snap = guard._snapshot
+        project_root = guard._root
+    policy = active_policy if guard_active else None
 
     def combined(name: str, parent_flag: bool | None) -> str:
         current = str(result.get(name, "")).strip().lower()
@@ -3635,16 +4171,62 @@ def guard_propagation(
             "TAUHAULITY_DENY_SECRET_EGRESS": combined(
                 DENY_SECRET_EGRESS_ENV, policy.deny_egress_with_secrets if policy else None
             ),
+            DENY_RANSOM_BURST_ENV: combined(
+                DENY_RANSOM_BURST_ENV, policy.deny_ransom_burst if policy else None
+            ),
+            DENY_BACKUP_TAMPERING_ENV: combined(
+                DENY_BACKUP_TAMPERING_ENV, policy.deny_backup_tampering if policy else None
+            ),
+            STRICT_SUFFIX_ALLOWLIST_ENV: combined(
+                STRICT_SUFFIX_ALLOWLIST_ENV,
+                policy.strict_suffix_allowlist if policy else None,
+            ),
         }
     )
+    if HONEYPOT_ENFORCE_ENV not in result:
+        hp_val = os.environ.get(HONEYPOT_ENFORCE_ENV)
+        if hp_val is not None and hp_val.strip():
+            result[HONEYPOT_ENFORCE_ENV] = hp_val
+    if policy is not None and policy.trusted_paths:
+        existing_trusted = [
+            part.strip()
+            for part in str(result.get(TRUSTED_PICKLES_ENV, "")).split(os.pathsep)
+            if part.strip()
+        ]
+        for entry in policy.trusted_paths:
+            if entry not in existing_trusted:
+                existing_trusted.append(entry)
+        result[TRUSTED_PICKLES_ENV] = os.pathsep.join(existing_trusted)
     # The allowlist is always present so a child never blocks tauhaulity itself,
     # even when this process has not armed a policy of its own yet.
     if not result.get("TAUHAULITY_GUARD_ALLOW"):
         default_allow = ",".join(policy.allowlist) if policy is not None else "tauhaulity"
         result["TAUHAULITY_GUARD_ALLOW"] = default_allow
-    project_root = getattr(guard, "_root", None)
     if project_root is not None:
         result.setdefault("TAUHAULITY_PROJECT_ROOTS", str(project_root))
+    # Persist the immutable project snapshot inside the shim directory so both
+    # cleanup_propagation() and _bootstrap.cleanup() remove it cleanly when the
+    # shielded child exits, closing the parent-to-child TOCTOU window.
+    if (
+        result.get("TAUHAULITY_ENFORCE") == "1" or active_snap is not None
+    ) and not result.get(SNAPSHOT_ENV):
+        try:
+            snap = (
+                active_snap
+                if (guard_active and active_snap is not None)
+                else _provenance.build_project_snapshot(
+                    _ordered_snapshot_roots(project_root, env=result)
+                )
+            )
+            snap_path, snap_digest = _provenance.snapshot_to_env_file(snap, shim)
+        except (OSError, ValueError, TypeError) as exc:
+            if created_shim:
+                _bootstrap.cleanup(shim)
+            raise _bootstrap.PropagationError(
+                f"cannot write project provenance snapshot: {type(exc).__name__}: {exc}"
+            ) from exc
+        result[SNAPSHOT_ENV] = str(snap_path)
+        result[SNAPSHOT_DIGEST_ENV] = snap_digest
     return result
 
 

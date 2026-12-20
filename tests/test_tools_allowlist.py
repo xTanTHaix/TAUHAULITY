@@ -121,7 +121,10 @@ def test_load_of_an_unexpected_shape_degrades_to_empty(tmp_path: Path) -> None:
     assert load_baseline(tmp_path).entries == ()
 
 
-def test_load_accepts_a_plain_list(tmp_path: Path) -> None:
+def test_load_rejects_unsigned_plain_list(tmp_path: Path) -> None:
+    from tauhaulity.core.state_seal import STATE_TAMPERED_CODE
+    from tauhaulity.tools.allowlist import load_baseline_with_status
+
     target = baseline_path(tmp_path)
     target.parent.mkdir(parents=True)
     hit = _hit()
@@ -138,10 +141,10 @@ def test_load_accepts_a_plain_list(tmp_path: Path) -> None:
         ),
         encoding="utf-8",
     )
-    baseline = load_baseline(tmp_path)
-    assert len(baseline) == 1
-    assert baseline.entries[0].rel_path == "src/app.py"
-    assert baseline.entries[0].masked == hit.masked
+    baseline, status = load_baseline_with_status(tmp_path)
+    assert baseline.entries == ()
+    assert status.status == STATE_TAMPERED_CODE
+    assert load_baseline(tmp_path).entries == ()
 
 
 def test_write_baseline_records_current_findings(

@@ -19,6 +19,7 @@ from typing import Any, Callable, Final
 from tauhaulity import __version__
 from tauhaulity.core.contracts import ScanOptions
 from tauhaulity.core.policy import Policy
+from tauhaulity.core.state_seal import format_remediation_message
 from tauhaulity.dossier.verify import verify_dossier_file
 from tauhaulity.engine import run_scan
 from tauhaulity.self_guard import (
@@ -112,7 +113,10 @@ def _tool_audit(args: dict[str, Any], *, root_dir: Path | None = None) -> dict[s
     deep = bool(args.get("deep", False))
     write_reports = bool(args.get("write_reports", False))
     opts = ScanOptions(deep=deep, generate_repro=False, record_telemetry=True)
-    res = run_scan(target, policy=Policy.load(target / ".tauhaulity" / "policy.json"), options=opts, write_reports=write_reports)
+    policy, policy_status = Policy.load_with_status(target / ".tauhaulity" / "policy.json")
+    if policy_status.is_tampered:
+        print(format_remediation_message(policy_status), file=sys.stderr)
+    res = run_scan(target, policy=policy, options=opts, write_reports=write_reports)
     return {
         "target": str(res.target),
         "verdict": res.verdict.name,
@@ -131,6 +135,7 @@ def _tool_audit(args: dict[str, Any], *, root_dir: Path | None = None) -> dict[s
             for n, f in sorted(res.ctx.findings.items())
         ],
         "warnings": list(res.warnings),
+        "verdict_notes": list(res.verdict.notes),
     }
 
 

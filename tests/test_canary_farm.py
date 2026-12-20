@@ -21,6 +21,7 @@ from pathlib import Path
 import pytest
 
 import tauhaulity.daemon.canary as canary
+from tauhaulity.core.policy import Policy
 
 
 def _tree(root: Path) -> Path:
@@ -122,9 +123,7 @@ def test_deploy_skips_policy_ignored_paths(tmp_path: Path) -> None:
     (vendor / "third_party.py").write_text("x" + chr(10), encoding="utf-8")
     state = root / ".tauhaulity"
     state.mkdir(exist_ok=True)
-    (state / "policy.json").write_text(
-        json.dumps({"ignored_paths": ["vendor"]}), encoding="utf-8"
-    )
+    Policy(ignored_paths=("vendor",)).save(state / "policy.json")
     report = canary.deploy_canary_farm(root)
     assert all("vendor" not in Path(record.rel_path).parts for record in report.deployed)
     assert not (vendor / "payroll_2026.xlsx").exists()

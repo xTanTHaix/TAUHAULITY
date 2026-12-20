@@ -936,10 +936,13 @@ def _policy_freeze_allowed(root: Path) -> tuple[bool, str]:
 
     try:
         from tauhaulity.core.policy import Policy, policy_path
+        from tauhaulity.core.state_seal import format_remediation_message
     except ImportError:
         return False, "policy module is unavailable"
     try:
-        policy = Policy.load(policy_path(root))
+        policy, status = Policy.load_with_status(policy_path(root))
+        if status.is_tampered:
+            print(format_remediation_message(status), file=sys.stderr)
     except (OSError, ValueError, RuntimeError) as exc:
         return False, "policy cannot be loaded: " + type(exc).__name__ + ": " + str(exc)
     if not bool(getattr(policy, "canary_freeze", False)):

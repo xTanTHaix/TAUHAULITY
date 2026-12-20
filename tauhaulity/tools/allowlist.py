@@ -10,10 +10,12 @@ genuinely new secret in the same file must still be reported.
 
 Two properties are load bearing:
 
-  * the file is tolerant on read. A missing, truncated, hand edited or
-    permission denied allowlist degrades to an empty baseline, so a broken
-    allowlist can never turn the scanner into a crash and can never silently
-    accept anything it did not record;
+  * the file is cryptographically sealed with an embedded ``_seal`` object and
+    fails closed on read. A missing file degrades cleanly to an empty baseline;
+    an unsigned, truncated, hand-edited, symlinked, wrong-key, or permission
+    denied allowlist returns an empty baseline with ``status="STATE_TAMPERED"``,
+    so a broken allowlist can never crash the scanner or silently accept
+    unverified entries;
   * the file never contains secret material. Only the masked rendering travels
     into .tauhaulity/allowlist.json, so the allowlist itself is not a second
     leak that a scanner would have to find.
@@ -27,13 +29,23 @@ file instead of scanning it as ordinary source.
 from __future__ import annotations
 
 import hashlib
-import json
-import os
+import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+from tauhaulity.core.state_seal import (
+    ALLOWLIST_STORE_NAME,
+    STATUS_TAMPERED,
+    HybridVerifyKey,
+    StateSealError,
+    StateVerificationResult,
+    format_remediation_message,
+    verify_state_file,
+    write_sealed_json,
+)
 
 if TYPE_CHECKING:
     from tauhaulity.tools.git_sentinel import SecretHit
@@ -205,45 +217,56 @@ def _entry_from(raw: object, created_at: str) -> BaselineEntry | None:
     )
 
 
-def load_baseline(root: Path) -> Baseline:
-    """Load the accepted finding set for a project.
+def load_baseline_with_status(
+    root: Path,
+    *,
+    key: bytes | None = None,
+    hybrid_verify_key: HybridVerifyKey | None = None,
+) -> tuple[Baseline, StateVerificationResult]:
+    """Verify and load the accepted finding set for a project alongside seal status.
 
-    Every failure path returns an empty baseline rather than raising: a security
-    gate must not crash because the allowlist is unreadable, and it must not
-    suppress anything it could not parse. An empty result is therefore both the
-    "no baseline yet" and the "broken baseline" answer, which is the fail open on
-    suppression and fail closed on blocking combination.
+    Absent files return an empty baseline with ``status="absent"``. Unsigned,
+    bare-list, malformed, duplicate-key, symlinked, wrong-key, or tampered files
+    return an empty baseline with ``status="STATE_TAMPERED"`` so no untrusted
+    entry can ever hide a credential finding.
 
     Parameters:
-        root: Project root containing .tauhaulity/allowlist.json.
+        root: Project root containing ``.tauhaulity/allowlist.json``.
+        key: Optional explicit root signing key overriding env/machine key.
+        hybrid_verify_key: Optional asymmetric verification keys for hybrid seals.
 
     Returns:
-        The parsed baseline, or an empty baseline when the file is absent,
-        unreadable, not JSON, or shaped differently than expected.
+        Tuple ``(baseline, verification_result)``.
     """
 
     path = baseline_path(root)
-    try:
-        text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeError):
-        return Baseline((), path, "")
-    try:
-        payload = json.loads(text)
-    except (json.JSONDecodeError, ValueError):
-        return Baseline((), path, "")
+    result = verify_state_file(
+        path,
+        ALLOWLIST_STORE_NAME,
+        key=key,
+        hybrid_verify_key=hybrid_verify_key,
+    )
+    if result.is_absent:
+        return Baseline((), path, ""), result
+    if result.is_tampered or result.payload is None:
+        return Baseline((), path, ""), result
 
-    created_at = ""
-    if isinstance(payload, Mapping):
-        stamp = payload.get("created_at")
-        created_at = stamp if isinstance(stamp, str) else ""
-        candidate = payload.get("entries")
-        raw_entries = candidate if isinstance(candidate, list) else []
-    elif isinstance(payload, list):
-        # A plain list is accepted because it is the obvious hand written shape
-        # for a small allowlist; it carries no creation stamp.
-        raw_entries = payload
-    else:
-        raw_entries = []
+    payload = result.payload
+    stamp = payload.get("created_at")
+    created_at = stamp if isinstance(stamp, str) else ""
+    raw_entries = payload.get("entries")
+    if not isinstance(raw_entries, list):
+        return (
+            Baseline((), path, ""),
+            StateVerificationResult(
+                status=STATUS_TAMPERED,
+                store_name=ALLOWLIST_STORE_NAME,
+                path=path,
+                reason="allowlist 'entries' must be a list",
+                payload=None,
+                key_source=result.key_source,
+            ),
+        )
 
     entries: list[BaselineEntry] = []
     seen: set[str] = set()
@@ -254,7 +277,37 @@ def load_baseline(root: Path) -> Baseline:
         seen.add(entry.fingerprint)
         entries.append(entry)
     entries.sort(key=lambda entry: (entry.rel_path, entry.kind, entry.fingerprint))
-    return Baseline(tuple(entries), path, created_at)
+    return Baseline(tuple(entries), path, created_at), result
+
+
+def load_baseline(
+    root: Path,
+    *,
+    key: bytes | None = None,
+    hybrid_verify_key: HybridVerifyKey | None = None,
+) -> Baseline:
+    """Load the accepted finding set for a project.
+
+    Every failure path (including unsigned or tampered files) returns an empty
+    baseline rather than raising: a security gate must not crash because the
+    allowlist is unreadable, and it must not suppress anything it could not
+    verify cryptographically.
+
+    Parameters:
+        root: Project root containing ``.tauhaulity/allowlist.json``.
+        key: Optional explicit root signing key overriding env/machine key.
+        hybrid_verify_key: Optional asymmetric verification keys for hybrid seals.
+
+    Returns:
+        The verified baseline, or an empty baseline when absent or untrusted.
+    """
+
+    baseline, _status = load_baseline_with_status(
+        root,
+        key=key,
+        hybrid_verify_key=hybrid_verify_key,
+    )
+    return baseline
 
 
 def filter_hits(
@@ -317,35 +370,21 @@ def _scan_candidates(root: Path) -> list["SecretHit"]:
     return hits
 
 
-def _write_baseline_file(path: Path, payload: dict) -> None:
-    """Write the allowlist atomically, surfacing write failures."""
+def _write_baseline_file(
+    path: Path,
+    payload: dict[str, object],
+    *,
+    key: bytes | None = None,
+) -> None:
+    """Write the sealed allowlist atomically, surfacing write failures."""
 
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-    except OSError as exc:
-        raise AllowlistError(
-            "cannot create allowlist directory " + str(path.parent) + ": " + str(exc)
-        ) from exc
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    text = json.dumps(payload, indent=2, sort_keys=False) + chr(10)
-    try:
-        with tmp.open("w", encoding="utf-8", newline=chr(10)) as handle:
-            handle.write(text)
-        os.replace(tmp, path)
-    except OSError as exc:
-        try:
-            tmp.unlink()
-        except OSError:
-            pass
+        write_sealed_json(path, ALLOWLIST_STORE_NAME, payload, key=key)
+    except (OSError, StateSealError, TypeError, ValueError) as exc:
         raise AllowlistError("cannot write allowlist " + str(path) + ": " + str(exc)) from exc
-    try:
-        os.chmod(path, 0o600)
-    except OSError:
-        # A filesystem without POSIX mode bits is not a reason to fail the write.
-        pass
 
 
-def write_baseline(root: Path) -> BaselineReport:
+def write_baseline(root: Path, *, key: bytes | None = None) -> BaselineReport:
     """Scan the project and record every current candidate as accepted.
 
     Candidates that were already accepted keep their original timestamp, so
@@ -356,6 +395,7 @@ def write_baseline(root: Path) -> BaselineReport:
 
     Parameters:
         root: Project root to scan and to write the allowlist into.
+        key: Optional explicit root signing key overriding env/machine key.
 
     Returns:
         The written path, how many candidates were newly added and a masked
@@ -376,7 +416,9 @@ def write_baseline(root: Path) -> BaselineReport:
         # which turns a typo in a path into a new project on disk.
         raise AllowlistError("baseline root is not a directory: " + str(root))
     path = baseline_path(root)
-    previous = load_baseline(root)
+    previous, status = load_baseline_with_status(root, key=key)
+    if status.is_tampered:
+        print(format_remediation_message(status), file=sys.stderr)
     stamps = {entry.fingerprint: entry.created_at for entry in previous.entries}
     now = _utc_now()
 
@@ -397,7 +439,7 @@ def write_baseline(root: Path) -> BaselineReport:
         entries.values(), key=lambda entry: (entry.rel_path, entry.kind, entry.fingerprint)
     )
     added = [entry for entry in ordered if entry.fingerprint not in stamps]
-    payload = {
+    payload: dict[str, object] = {
         "version": BASELINE_VERSION,
         "generator": GENERATOR,
         "created_at": now,
@@ -412,7 +454,7 @@ def write_baseline(root: Path) -> BaselineReport:
             for entry in ordered
         ],
     }
-    _write_baseline_file(path, payload)
+    _write_baseline_file(path, payload, key=key)
     preview = [
         entry.kind + " " + entry.masked + " in " + entry.rel_path
         for entry in added[:PREVIEW_LIMIT]
@@ -432,7 +474,7 @@ def remove_baseline(root: Path) -> bool:
 
     path = baseline_path(root)
     try:
-        if not path.is_file():
+        if path.is_symlink() or path.is_junction() or not path.is_file():
             return False
         path.unlink()
         return True

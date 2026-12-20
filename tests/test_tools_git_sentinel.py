@@ -618,8 +618,7 @@ def test_token_across_a_window_boundary_is_found() -> None:
 
 
 def test_scan_history_loads_the_project_baseline(tmp_path: Path) -> None:
-    import json
-
+    from tauhaulity.core.state_seal import ALLOWLIST_STORE_NAME, write_sealed_json
     from tauhaulity.tools.allowlist import baseline_path
 
     root = _history_repo(tmp_path)
@@ -627,23 +626,21 @@ def test_scan_history_loads_the_project_baseline(tmp_path: Path) -> None:
     hits = scan_history(root, runner=runner)
     assert hits
     path = baseline_path(root)
-    path.parent.mkdir(parents=True)
-    path.write_text(
-        json.dumps(
-            {
-                "version": 1,
-                "entries": [
-                    {
-                        "fingerprint": fingerprint_hit(hits[0]),
-                        "kind": hits[0].kind,
-                        "rel_path": hits[0].rel_path,
-                        "masked": hits[0].masked,
-                        "created_at": "2026-01-01T00:00:00+00:00",
-                    }
-                ],
-            }
-        ),
-        encoding="utf-8",
+    write_sealed_json(
+        path,
+        ALLOWLIST_STORE_NAME,
+        {
+            "version": 1,
+            "entries": [
+                {
+                    "fingerprint": fingerprint_hit(hits[0]),
+                    "kind": hits[0].kind,
+                    "rel_path": hits[0].rel_path,
+                    "masked": hits[0].masked,
+                    "created_at": "2026-01-01T00:00:00+00:00",
+                }
+            ],
+        },
     )
     assert scan_history(root, runner=runner) == []
 

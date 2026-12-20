@@ -14,8 +14,11 @@ Four properties make that decision reviewable instead of silent:
   review, because the reviewed code is no longer the same code;
 * every entry carries the reviewer's reason and add() refuses an empty one, so a
   suppression can never be an anonymous mute;
-* the file is tolerant on read: a missing, corrupt or hand edited store degrades
-  to "no suppressions", never to a crash and never to a silent acceptance;
+* the file is cryptographically sealed with an embedded ``_seal`` object and
+  fails closed on read: a missing file yields an empty store, while an
+  unsigned, corrupt, hand-edited, symlinked, or wrong-key store reports
+  ``STATE_TAMPERED`` and degrades to "no suppressions", never to a crash and
+  never to a silent acceptance;
 * the file is written atomically with 0600 permissions and carries a schema
   version plus generator stamp, mirroring .tauhaulity/allowlist.json.
 
@@ -27,13 +30,23 @@ neither module creates an import cycle or breaks a partial checkout.
 from __future__ import annotations
 
 import hashlib
-import json
-import os
+import sys
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Protocol
+
+from tauhaulity.core.state_seal import (
+    STATUS_TAMPERED,
+    SUPPRESS_STORE_NAME,
+    HybridVerifyKey,
+    StateSealError,
+    StateVerificationResult,
+    format_remediation_message,
+    verify_state_file,
+    write_sealed_json,
+)
 
 SUPPRESS_DIRNAME = ".tauhaulity"
 SUPPRESS_FILENAME = "suppressions.json"
@@ -212,49 +225,88 @@ class SuppressionStore:
 
         return self._path
 
-    def load(self) -> list[SuppressionEntry]:
-        """Load every valid suppression for the project.
+    def load_with_status(
+        self,
+        *,
+        key: bytes | None = None,
+        hybrid_verify_key: HybridVerifyKey | None = None,
+    ) -> tuple[list[SuppressionEntry], StateVerificationResult]:
+        """Verify and load every valid suppression alongside its seal status.
 
-        Every failure path returns an empty list rather than raising: the scanner
-        must not crash because the store is unreadable, and it must not suppress
-        anything it could not parse. Missing, unreadable, non JSON, wrong shaped
-        and per-entry malformed stores all degrade to the same honest answer.
+        Absent files return ``([], status="absent")``. Unsigned, bare-list,
+        malformed, duplicate-key, symlinked, wrong-key, or tampered files return
+        ``([], status="STATE_TAMPERED")`` so no untrusted entry can ever silence
+        a finding.
         """
 
-        try:
-            text = self._path.read_text(encoding="utf-8")
-        except (OSError, UnicodeError):
-            return []
-        try:
-            payload = json.loads(text)
-        except (json.JSONDecodeError, ValueError):
-            return []
-        fallback_stamp = ""
-        if isinstance(payload, Mapping):
-            stamp = payload.get("created_at")
-            fallback_stamp = stamp if isinstance(stamp, str) else ""
-            candidate = payload.get("entries")
-            raw_entries = candidate if isinstance(candidate, list) else []
-        elif isinstance(payload, list):
-            # A plain list is the obvious hand written shape for a small store.
-            raw_entries = payload
-        else:
-            return []
+        result = verify_state_file(
+            self._path,
+            SUPPRESS_STORE_NAME,
+            key=key,
+            hybrid_verify_key=hybrid_verify_key,
+        )
+        if result.is_absent:
+            return [], result
+        if result.is_tampered or result.payload is None:
+            return [], result
+        payload = result.payload
+        stamp = payload.get("created_at")
+        fallback_stamp = stamp if isinstance(stamp, str) else ""
+        raw_entries = payload.get("entries")
+        if not isinstance(raw_entries, list):
+            return (
+                [],
+                StateVerificationResult(
+                    status=STATUS_TAMPERED,
+                    store_name=SUPPRESS_STORE_NAME,
+                    path=self._path,
+                    reason="suppressions 'entries' must be a list",
+                    payload=None,
+                    key_source=result.key_source,
+                ),
+            )
         entries: dict[str, SuppressionEntry] = {}
         for raw in raw_entries:
             entry = _entry_from(raw, fallback_stamp)
             if entry is None or entry.fingerprint in entries:
                 continue
             entries[entry.fingerprint] = entry
-        return _sort_entries(entries.values())
+        return _sort_entries(entries.values()), result
 
-    def add(self, entries: Iterable[SuppressibleFinding], reason: str) -> int:
-        """Record reviewed suppressions, keeping existing grants intact.
+    def load(
+        self,
+        *,
+        key: bytes | None = None,
+        hybrid_verify_key: HybridVerifyKey | None = None,
+    ) -> list[SuppressionEntry]:
+        """Load every cryptographically verified suppression for the project.
+
+        Every failure path (including unsigned or tampered files) returns an
+        empty list rather than raising: the scanner must not crash because the
+        store is unreadable, and it must not suppress anything it could not
+        verify.
+        """
+
+        entries, _status = self.load_with_status(
+            key=key,
+            hybrid_verify_key=hybrid_verify_key,
+        )
+        return entries
+
+    def add(
+        self,
+        entries: Iterable[SuppressibleFinding],
+        reason: str,
+        *,
+        key: bytes | None = None,
+    ) -> int:
+        """Record reviewed suppressions, keeping existing verified grants intact.
 
         Parameters:
             entries: Findings the reviewer accepted, usually produced by
                 list_suppression_candidates().
             reason: Non-empty justification stored on every new entry.
+            key: Optional explicit root signing key overriding env/machine key.
 
         Returns:
             Number of fingerprints that were not in the store before this call.
@@ -266,7 +318,10 @@ class SuppressionStore:
         clean_reason = " ".join(str(reason or "").split())
         if not clean_reason:
             raise SuppressionError("a suppression requires a non-empty reason")
-        previous = {entry.fingerprint: entry for entry in self.load()}
+        existing, status = self.load_with_status(key=key)
+        if status.is_tampered:
+            print(format_remediation_message(status), file=sys.stderr)
+        previous = {entry.fingerprint: entry for entry in existing}
         now = _utc_now()
         added = 0
         for item in entries:
@@ -288,7 +343,7 @@ class SuppressionStore:
             )
             added += 1
         if added:
-            self._write(_sort_entries(previous.values()))
+            self._write(_sort_entries(previous.values()), key=key)
         return added
 
     def remove_all(self) -> bool:
@@ -299,27 +354,30 @@ class SuppressionStore:
         """
 
         try:
-            if not self._path.is_file():
+            if (
+                self._path.is_symlink()
+                or self._path.is_junction()
+                or not self._path.is_file()
+            ):
                 return False
             self._path.unlink()
             return True
         except OSError:
             return False
 
-    def _write(self, entries: list[SuppressionEntry]) -> None:
-        """Write the store atomically with owner only permissions.
+    def _write(
+        self,
+        entries: list[SuppressionEntry],
+        *,
+        key: bytes | None = None,
+    ) -> None:
+        """Write the sealed store atomically with owner-only permissions.
 
         Raises:
             SuppressionError: When the directory or the file cannot be written.
         """
 
-        try:
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-        except OSError as exc:
-            raise SuppressionError(
-                "cannot create suppression directory " + str(self._path.parent) + ": " + str(exc)
-            ) from exc
-        payload = {
+        payload: dict[str, object] = {
             "version": SUPPRESS_VERSION,
             "generator": GENERATOR,
             "created_at": _utc_now(),
@@ -335,25 +393,12 @@ class SuppressionStore:
                 for entry in entries
             ],
         }
-        text = json.dumps(payload, indent=2, sort_keys=False) + chr(10)
-        tmp = self._path.with_suffix(self._path.suffix + ".tmp")
         try:
-            with tmp.open("w", encoding="utf-8", newline=chr(10)) as handle:
-                handle.write(text)
-            os.replace(tmp, self._path)
-        except OSError as exc:
-            try:
-                tmp.unlink()
-            except OSError:
-                pass
+            write_sealed_json(self._path, SUPPRESS_STORE_NAME, payload, key=key)
+        except (OSError, StateSealError, TypeError, ValueError) as exc:
             raise SuppressionError(
                 "cannot write suppression store " + str(self._path) + ": " + str(exc)
             ) from exc
-        try:
-            os.chmod(self._path, 0o600)
-        except OSError:
-            # A filesystem without POSIX mode bits is not a reason to fail.
-            pass
 
 
 def filter_findings(findings: Iterable[Any], store: SuppressionStore) -> tuple[list[Any], int]:

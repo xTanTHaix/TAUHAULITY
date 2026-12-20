@@ -34,6 +34,7 @@ import io
 import json
 import os
 import stat
+import sys
 import tempfile
 import threading
 import zipfile
@@ -927,10 +928,13 @@ def _policy_ignored(root: Path) -> "Callable[[str], bool]":
 
     try:
         from tauhaulity.core.policy import Policy, policy_path
+        from tauhaulity.core.state_seal import format_remediation_message
     except ImportError:
         return lambda rel: False
     try:
-        policy = Policy.load(policy_path(root))
+        policy, status = Policy.load_with_status(policy_path(root))
+        if status.is_tampered:
+            print(format_remediation_message(status), file=sys.stderr)
     except (OSError, ValueError, RuntimeError):
         return lambda rel: False
 

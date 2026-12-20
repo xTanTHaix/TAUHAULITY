@@ -9,6 +9,7 @@ critical one.
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Final
 
@@ -29,6 +30,13 @@ _CODE_BY_NAME: Final[dict[str, int]] = {
     VERDICT_CRITICAL: 2,
     VERDICT_SELF_COMPROMISED: 3,
 }
+
+#: ScanContext.artifacts key carrying control-plane STATE_TAMPERED alerts.
+STATE_TAMPERED_ARTIFACT_KEY: Final[str] = "state_tamper_alerts"
+#: Risk floors applied when control-plane state files fail seal verification.
+STATE_TAMPER_POLICY_RISK_FLOOR: Final[float] = 8.0
+STATE_TAMPER_STORE_RISK_FLOOR: Final[float] = 4.0
+_BENIGN_NOTE: Final[str] = "all twelve pillars reported a benign status"
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,9 +131,9 @@ def compute_verdict(ctx: ScanContext) -> Verdict:
     if missing:
         notes.append("pillars without a finding: " + ", ".join(str(number) for number in missing))
     if not notes:
-        notes.append("all twelve pillars reported a benign status")
+        notes.append(_BENIGN_NOTE)
 
-    return Verdict(
+    verdict = Verdict(
         name=name,
         code=_CODE_BY_NAME[name],
         risk=round(risk, 2),
@@ -134,6 +142,62 @@ def compute_verdict(ctx: ScanContext) -> Verdict:
         warning_pillars=tuple(warning),
         missing_pillars=tuple(missing),
         notes=tuple(notes),
+    )
+    raw_tamper = ctx.artifacts.get(STATE_TAMPERED_ARTIFACT_KEY)
+    if isinstance(raw_tamper, Mapping):
+        raw_notes = raw_tamper.get("notes")
+        if isinstance(raw_notes, Sequence) and not isinstance(raw_notes, (str, bytes, bytearray)):
+            tamper_notes = tuple(str(item) for item in raw_notes if str(item))
+            policy_tampered = bool(raw_tamper.get("policy_tampered", False))
+            if tamper_notes:
+                return escalate_verdict_for_state_tamper(
+                    verdict,
+                    tamper_notes,
+                    policy_tampered=policy_tampered,
+                )
+    return verdict
+
+
+def escalate_verdict_for_state_tamper(
+    verdict: Verdict,
+    tamper_notes: Sequence[str],
+    *,
+    policy_tampered: bool = False,
+) -> Verdict:
+    """Escalate a verdict and append ``STATE_TAMPERED`` notes without downgrading.
+
+    Escalation policy:
+        - Tampered ``policy.json`` escalates to at least ``CRITICAL`` (code 2,
+          risk floor 8.0) because policy governs enforcement and ignore scopes.
+        - Tampered ``allowlist.json`` or ``suppressions.json`` escalates to at
+          least ``AT_RISK`` (code 1, risk floor 4.0) because readers already
+          fail closed to empty sets, yet tampering indicates interference or
+          legacy unsigned state.
+    """
+
+    cleaned = tuple(dict.fromkeys(str(note) for note in tamper_notes if str(note)))
+    if not cleaned:
+        return verdict
+    target_name = VERDICT_CRITICAL if policy_tampered else VERDICT_AT_RISK
+    target_code = _CODE_BY_NAME[target_name]
+    risk_floor = (
+        STATE_TAMPER_POLICY_RISK_FLOOR if policy_tampered else STATE_TAMPER_STORE_RISK_FLOOR
+    )
+    next_name = target_name if target_code > verdict.code else verdict.name
+    next_code = _CODE_BY_NAME[next_name]
+    next_risk = round(min(10.0, max(verdict.risk, risk_floor)), 2)
+
+    base_notes = [note for note in verdict.notes if note != _BENIGN_NOTE]
+    merged_notes = tuple(dict.fromkeys([*base_notes, *cleaned]))
+    return Verdict(
+        name=next_name,
+        code=next_code,
+        risk=next_risk,
+        bitmask=verdict.bitmask,
+        critical_pillars=verdict.critical_pillars,
+        warning_pillars=verdict.warning_pillars,
+        missing_pillars=verdict.missing_pillars,
+        notes=merged_notes,
     )
 
 
