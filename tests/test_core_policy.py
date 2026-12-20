@@ -54,7 +54,16 @@ def test_load_missing_and_malformed(tmp_path) -> None:
         Policy.load(broken, strict=True)
     wrong_type = tmp_path / "wrong.json"
     wrong_type.write_text(json.dumps({"against": 1, "enforce_active": "yes"}), encoding="utf-8")
-    assert Policy.load(wrong_type).enforce_active is False
+    loaded, status = Policy.load_with_status(wrong_type)
+    assert status.is_tampered is True
+    assert status.status == "STATE_TAMPERED"
+    # Fail-closed posture never trusts an unsigned or malformed policy file.
+    assert loaded.enforce_active is True
+    assert loaded.ignored_paths == ()
+    assert loaded.block_git_secrets is True
+    assert loaded.watch_egress is True
+    with pytest.raises(PolicyError, match="STATE_TAMPERED"):
+        Policy.load(wrong_type, strict=True)
 
 
 def test_overrides_only_apply_provided_fields() -> None:

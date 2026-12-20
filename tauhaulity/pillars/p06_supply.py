@@ -667,54 +667,70 @@ def _one_line(text: str) -> str:
     return " ".join(str(text).split())[:_DETAIL_LIMIT]
 
 
-def _load_suppression_store(target: Any) -> tuple[Any, str]:
+def _load_suppression_store(target: Any) -> tuple[Any, str, str]:
     """Load the reviewed suppression store for the scanned project.
 
     Returns:
-        A pair of (store, first_reason). The store is None when the suppression
-        layer is missing or unusable, in which case every finding is reported; the
-        reason is the reviewer justification of the first stored entry. A broken
-        review layer must never crash the pillar, so every failure degrades to the
-        stricter behaviour of reporting everything.
+        A triple of (store, first_reason, tamper_note). The store is None when
+        the suppression layer is missing or unusable, in which case every
+        finding is reported; the reason is the reviewer justification of the
+        first stored entry; tamper_note carries a concise STATE_TAMPERED detail
+        when the store failed seal verification. A broken review layer must
+        never crash the pillar, so every failure degrades to the stricter
+        behaviour of reporting everything.
     """
 
     try:
+        from tauhaulity.core.state_seal import STATE_TAMPERED_CODE
         from tauhaulity.tools import suppress as suppress_module
     except ImportError:
-        return None, ""
+        return None, "", ""
     try:
         store = suppress_module.SuppressionStore(target)
-        entries = store.load()
+        entries, status = store.load_with_status()
     except Exception:  # a broken review layer must not crash the pillar cascade
-        return None, ""
+        return None, "", ""
+    tamper_note = ""
+    if status.is_tampered:
+        tamper_note = f"{STATE_TAMPERED_CODE} [suppressions]: {status.reason}"
     reason = ""
     if entries:
         reason = _one_line(str(getattr(entries[0], "reason", "") or ""))[:160]
-    return store, reason
+    return store, reason, tamper_note
 
 
-def _scan_project_artifacts(ctx: ScanContext) -> tuple[Any, str | None, str]:
+def _scan_project_artifacts(ctx: ScanContext) -> tuple[Any, str | None, str, str]:
     """Run the bounded artifact scanner over the scanned project.
 
     Returns:
-        A triple of (report, error, first_suppression_reason). Exactly one of the
-        first two members is None: the report when the scan completed, the error
-        line when the scanner is missing or raised. A failed scan must never be
-        rendered as SAFE, so the caller turns the error into a WARNING that names
-        the exception class.
+        A tuple of (report, error, first_suppression_reason, tamper_note).
+        Exactly one of the first two members is None: the report when the scan
+        completed, the error line when the scanner is missing or raised. A
+        failed scan must never be rendered as SAFE, so the caller turns the
+        error into a WARNING that names the exception class.
     """
 
-    store, suppression_reason = _load_suppression_store(ctx.target)
+    store, suppression_reason, tamper_note = _load_suppression_store(ctx.target)
     try:
         from tauhaulity.tools import artifact_scan
     except ImportError as exc:
-        return None, f"artifact scanner unavailable ({type(exc).__name__})", suppression_reason
+        return (
+            None,
+            f"artifact scanner unavailable ({type(exc).__name__})",
+            suppression_reason,
+            tamper_note,
+        )
     ignored = tuple(getattr(ctx.policy, "ignored_paths", ()) or ())
     try:
         report = artifact_scan.scan_source_tree(ctx.target, ignored=ignored, suppress=store)
     except Exception as exc:  # a hostile tree must never crash the pillar cascade
-        return None, f"artifact scan raised {type(exc).__name__}", suppression_reason
-    return report, None, suppression_reason
+        return (
+            None,
+            f"artifact scan raised {type(exc).__name__}",
+            suppression_reason,
+            tamper_note,
+        )
+    return report, None, suppression_reason, tamper_note
 
 
 def _load_feed_status(target: Any) -> tuple[Any, str]:
@@ -760,7 +776,7 @@ def probe(ctx: ScanContext) -> Finding:
             repro_hint=_GATE_REPRO_HINT,
         )
     gate_ok = benign_ok and malicious_blocked and pyc_ok
-    report, scan_error, suppression_reason = _scan_project_artifacts(ctx)
+    report, scan_error, suppression_reason, suppression_tamper_note = _scan_project_artifacts(ctx)
     artifact_detail = report.detail if report is not None else "artifact scan unavailable"
     suppression_note = ""
     if report is not None and report.suppressed:
@@ -837,7 +853,7 @@ def probe(ctx: ScanContext) -> Finding:
     else:
         feed_slot = "unavailable"
     detail = _one_line(detail)
-    tails = [tail for tail in (suppression_tail, feed_tail) if tail]
+    tails = [tail for tail in (suppression_tamper_note, suppression_tail, feed_tail) if tail]
     if tails:
         # Reserve room for the review notes so a long evidence line can never
         # truncate the reason or the staleness warning the operator must read.

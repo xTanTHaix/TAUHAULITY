@@ -9,11 +9,20 @@ form parser and the CLI never write configuration independently.
 from __future__ import annotations
 
 import fnmatch
-import json
-import os
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Mapping
+
+from tauhaulity.core.state_seal import (
+    POLICY_STORE_NAME,
+    STATUS_TAMPERED,
+    HybridVerifyKey,
+    StateSealError,
+    StateVerificationResult,
+    format_remediation_message,
+    verify_state_file,
+    write_sealed_json,
+)
 
 POLICY_DIRNAME = ".tauhaulity"
 POLICY_FILENAME = "policy.json"
@@ -118,7 +127,9 @@ class Policy:
             elif key == "ignored_paths":
                 if isinstance(value, str) or not isinstance(value, (list, tuple)):
                     raise PolicyError("ignored_paths must be a list of strings")
-                value = tuple(str(item) for item in value)
+                if not all(isinstance(item, str) for item in value):
+                    raise PolicyError("ignored_paths entries must be strings")
+                value = tuple(value)
             elif key == "auditor":
                 if not isinstance(value, str):
                     raise PolicyError("auditor must be a string")
@@ -127,56 +138,127 @@ class Policy:
             known[key] = value
         return cls(**known).validate()
 
-    def save(self, path: Path) -> Path:
-        """Write the policy atomically to disk and return the written path.
+    @classmethod
+    def tampered_defaults(cls) -> "Policy":
+        """Return the strict fail-closed policy applied on ``STATE_TAMPERED``.
+
+        Enforcement stays active, secrets/egress gates stay enabled, and
+        dangerous or bypass capabilities (``ignored_paths``, ``auto_hotpatch``,
+        ``auto_zombie_free``, ``canary_freeze``) remain disabled.
+        """
+
+        return cls(
+            enforce_active=True,
+            auto_hotpatch=False,
+            block_git_secrets=True,
+            undo_ring_mb=512,
+            auto_zombie_free=False,
+            ignored_paths=(),
+            auditor="Unspecified",
+            watch_egress=True,
+            canary_freeze=False,
+        )
+
+    def save(self, path: Path, *, key: bytes | None = None) -> Path:
+        """Write the sealed policy atomically to disk and return the written path.
 
         Raises:
             PolicyError: When the policy is invalid or the file cannot be written.
         """
 
         normalized = self.validate()
-        path = Path(path)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(path.suffix + ".tmp")
-        payload = json.dumps(normalized.to_dict(), indent=2, sort_keys=True) + chr(10)
+        target = Path(path)
         try:
-            tmp.write_text(payload, encoding="utf-8")
-            os.replace(tmp, path)
-        except OSError as exc:
-            raise PolicyError(f"cannot write policy file {path}: {exc}") from exc
-        return path
+            write_sealed_json(target, POLICY_STORE_NAME, normalized.to_dict(), key=key)
+        except (OSError, StateSealError, TypeError, ValueError) as exc:
+            raise PolicyError(f"cannot write policy file {target}: {exc}") from exc
+        return target
 
     @classmethod
-    def load(cls, path: Path, *, strict: bool = False) -> "Policy":
-        """Load a policy file, falling back to defaults when absent.
+    def load_with_status(
+        cls,
+        path: Path,
+        *,
+        strict: bool = False,
+        key: bytes | None = None,
+        hybrid_verify_key: HybridVerifyKey | None = None,
+    ) -> tuple["Policy", StateVerificationResult]:
+        """Verify and load a policy file, returning both policy and seal status.
+
+        Absent files return default ``Policy()`` with ``status="absent"``.
+        Unsigned, malformed, duplicate-key, symlinked, wrong-key, or tampered
+        files return ``Policy.tampered_defaults()`` with
+        ``status="STATE_TAMPERED"`` (or raise ``PolicyError`` when ``strict``
+        is True).
 
         Parameters:
             path: Policy JSON path.
-            strict: When True a malformed file raises instead of falling back.
+            strict: When True, raise ``PolicyError`` on tamper or invalid schema.
+            key: Optional explicit root signing key overriding env/machine key.
+            hybrid_verify_key: Optional asymmetric verification keys for hybrid seals.
 
         Raises:
-            PolicyError: When strict is True and the file is malformed.
+            PolicyError: When ``strict`` is True and verification or schema fails.
         """
 
-        path = Path(path)
-        if not path.is_file():
-            return cls()
+        target = Path(path)
+        result = verify_state_file(
+            target,
+            POLICY_STORE_NAME,
+            key=key,
+            hybrid_verify_key=hybrid_verify_key,
+        )
+        if result.is_absent:
+            return cls(), result
+        if result.is_tampered or result.payload is None:
+            if strict:
+                raise PolicyError(format_remediation_message(result))
+            return cls.tampered_defaults(), result
         try:
-            raw = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
+            policy = cls.from_dict(result.payload)
+        except PolicyError as exc:
+            invalid_result = StateVerificationResult(
+                status=STATUS_TAMPERED,
+                store_name=POLICY_STORE_NAME,
+                path=target,
+                reason=f"invalid policy schema: {exc}",
+                payload=None,
+                key_source=result.key_source,
+            )
             if strict:
-                raise PolicyError(f"cannot read policy file {path}: {exc}") from exc
-            return cls()
-        if not isinstance(raw, Mapping):
-            if strict:
-                raise PolicyError(f"policy file {path} must contain an object")
-            return cls()
-        try:
-            return cls.from_dict(raw)
-        except PolicyError:
-            if strict:
-                raise
-            return cls()
+                raise PolicyError(format_remediation_message(invalid_result)) from exc
+            return cls.tampered_defaults(), invalid_result
+        return policy, result
+
+    @classmethod
+    def load(
+        cls,
+        path: Path,
+        *,
+        strict: bool = False,
+        key: bytes | None = None,
+        hybrid_verify_key: HybridVerifyKey | None = None,
+    ) -> "Policy":
+        """Load a sealed policy file, falling back safely on absent or tampered files.
+
+        Parameters:
+            path: Policy JSON path.
+            strict: When True a tampered or malformed file raises instead of
+                falling back to fail-closed defaults.
+            key: Optional explicit root signing key overriding env/machine key.
+            hybrid_verify_key: Optional asymmetric verification keys for hybrid seals.
+
+        Raises:
+            PolicyError: When strict is True and the file is tampered or malformed.
+        """
+
+        policy, _status = cls.load_with_status(
+            path,
+            strict=strict,
+            key=key,
+            hybrid_verify_key=hybrid_verify_key,
+        )
+        return policy
 
     def with_overrides(self, overrides: "PolicyOverrides") -> "Policy":
         """Return a new policy with explicitly provided overrides applied.
@@ -196,7 +278,9 @@ class Policy:
         behaves identically on Windows and inside WSL.
         """
 
-        candidate = relative_path.replace(chr(92), "/").lstrip("./")
+        candidate = relative_path.replace(chr(92), "/")
+        while candidate.startswith("./"):
+            candidate = candidate[2:]
         for pattern in self.ignored_paths:
             if fnmatch.fnmatch(candidate, pattern):
                 return True

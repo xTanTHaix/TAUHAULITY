@@ -77,8 +77,12 @@ except Exception as scan_error:
 suppressed = 0
 hits = raw_hits
 try:
-    from tauhaulity.tools.allowlist import filter_hits, load_baseline
-    hits, suppressed = filter_hits(raw_hits, load_baseline(Path(root)))
+    from tauhaulity.core.state_seal import format_remediation_message
+    from tauhaulity.tools.allowlist import filter_hits, load_baseline_with_status
+    baseline, baseline_status = load_baseline_with_status(Path(root))
+    if baseline_status.is_tampered:
+        print(format_remediation_message(baseline_status), file=sys.stderr)
+    hits, suppressed = filter_hits(raw_hits, baseline)
 except Exception:
     hits = raw_hits
 if suppressed:

@@ -27,8 +27,18 @@ from tauhaulity.core.contracts import (
 from tauhaulity.core.platform_probe import detect_platform
 from tauhaulity.core.policy import Policy, policy_dir, policy_path
 from tauhaulity.core.scorecard import Scorecard, compute_scorecard
+from tauhaulity.core.state_seal import (
+    ALLOWLIST_STORE_NAME,
+    POLICY_STORE_NAME,
+    STATE_TAMPERED_CODE,
+    SUPPRESS_STORE_NAME,
+    HybridVerifyKey,
+    StateVerificationResult,
+    format_remediation_message,
+    verify_state_file,
+)
 from tauhaulity.core.telemetry import TelemetryFrame, pack_score
-from tauhaulity.core.verdict import Verdict, compute_verdict
+from tauhaulity.core.verdict import STATE_TAMPERED_ARTIFACT_KEY, Verdict, compute_verdict
 from tauhaulity.pillars import load_pillars
 from tauhaulity.self_guard import enforce_self_integrity
 
@@ -183,6 +193,66 @@ def _append_telemetry(root: Path, ctx: ScanContext, verdict: Verdict) -> Path | 
         return None
 
 
+def _check_state_seals(
+    root: Path,
+    *,
+    policy_status: StateVerificationResult,
+    hybrid_verify_key: HybridVerifyKey | None = None,
+) -> tuple[list[str], bool]:
+    """Verify seals for all control-plane JSON stores under ``root``.
+
+    Returns:
+        Tuple ``(tamper_notes, policy_tampered)`` ordered deterministically as
+        policy, allowlist, suppressions.
+    """
+
+    results: list[StateVerificationResult] = [policy_status]
+    extra_notes: list[str] = []
+    state_root = policy_dir(root)
+    allow_file = state_root / "allowlist.json"
+    try:
+        from tauhaulity.tools.allowlist import baseline_path
+
+        allow_file = baseline_path(root)
+    except ImportError as exc:
+        extra_notes.append(
+            f"{STATE_TAMPERED_CODE} [{ALLOWLIST_STORE_NAME}] store module unavailable: {exc}"
+        )
+    results.append(
+        verify_state_file(
+            allow_file,
+            ALLOWLIST_STORE_NAME,
+            hybrid_verify_key=hybrid_verify_key,
+        )
+    )
+
+    supp_file = state_root / "suppressions.json"
+    try:
+        from tauhaulity.tools.suppress import suppression_path
+
+        supp_file = suppression_path(root)
+    except ImportError as exc:
+        extra_notes.append(
+            f"{STATE_TAMPERED_CODE} [{SUPPRESS_STORE_NAME}] store module unavailable: {exc}"
+        )
+    results.append(
+        verify_state_file(
+            supp_file,
+            SUPPRESS_STORE_NAME,
+            hybrid_verify_key=hybrid_verify_key,
+        )
+    )
+
+    notes: list[str] = list(extra_notes)
+    policy_tampered = False
+    for status in results:
+        if status.is_tampered:
+            notes.append(format_remediation_message(status))
+            if status.store_name == POLICY_STORE_NAME:
+                policy_tampered = True
+    return notes, policy_tampered
+
+
 def run_scan(
     target: str | Path = ".",
     *,
@@ -191,6 +261,7 @@ def run_scan(
     write_reports: bool = True,
     out_dir: str | Path | None = None,
     strict_self: bool = False,
+    hybrid_verify_key: HybridVerifyKey | None = None,
 ) -> ScanResult:
     """Run the full twelve pillar scan and optionally render dossiers.
 
@@ -202,6 +273,7 @@ def run_scan(
             programmatic callers from writing files as a side effect.
         out_dir: Report directory; defaults to the project root.
         strict_self: Require a sealed self-manifest even in a source checkout.
+        hybrid_verify_key: Optional asymmetric verification keys for hybrid seals.
 
     Returns:
         ScanResult carrying findings, verdict, report object and written paths.
@@ -216,9 +288,30 @@ def run_scan(
     root = resolve_target(target)
     effective_options = options or ScanOptions()
     if policy is None:
-        policy = Policy.load(policy_path(root))
+        policy, policy_status = Policy.load_with_status(
+            policy_path(root),
+            hybrid_verify_key=hybrid_verify_key,
+        )
+    else:
+        # Always verify disk state even when callers (for example MCP) pass an explicit policy.
+        policy_status = verify_state_file(
+            policy_path(root),
+            POLICY_STORE_NAME,
+            hybrid_verify_key=hybrid_verify_key,
+        )
     ctx = ScanContext(target=root, platform=detect_platform(), policy=policy, options=effective_options)
     warnings, _failed = _probe_all(ctx)
+    tamper_notes, policy_tampered = _check_state_seals(
+        root,
+        policy_status=policy_status,
+        hybrid_verify_key=hybrid_verify_key,
+    )
+    if tamper_notes:
+        ctx.artifacts[STATE_TAMPERED_ARTIFACT_KEY] = {
+            "notes": tuple(tamper_notes),
+            "policy_tampered": policy_tampered,
+        }
+        warnings.extend(tamper_notes)
     verdict = compute_verdict(ctx)
     # The scorecard is computed for every caller, including the ones that never
     # render a dossier, because the console summary and the telemetry frame both

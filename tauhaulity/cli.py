@@ -14,6 +14,7 @@ import os
 import subprocess
 import shutil
 import sys
+import tempfile
 from dataclasses import asdict
 from pathlib import Path
 from typing import Sequence
@@ -21,6 +22,7 @@ from typing import Sequence
 from tauhaulity import __version__
 from tauhaulity.core.contracts import ScanOptions
 from tauhaulity.core.policy import Policy, PolicyError, policy_path
+from tauhaulity.core.state_seal import STATE_TAMPERED_CODE, format_remediation_message
 from tauhaulity.engine import ScanError, run_scan, summarize
 from tauhaulity.self_guard import (
     EXIT_SELF_COMPROMISED,
@@ -389,6 +391,7 @@ def command_audit(args: argparse.Namespace) -> int:
             ],
             "reports": {key: str(value) for key, value in result.report_paths.items()},
             "warnings": list(result.warnings),
+            "verdict_notes": list(result.verdict.notes),
         }
         print(json.dumps(payload, indent=2, ensure_ascii=False))
     else:
@@ -412,7 +415,10 @@ def command_undo(args: argparse.Namespace) -> int:
     from tauhaulity.daemon.undo_store import UndoStore
 
     root = Path(args.root).resolve()
-    store = UndoStore(root, ring_mb=Policy.load(policy_path(root)).undo_ring_mb)
+    policy, policy_status = Policy.load_with_status(policy_path(root))
+    if policy_status.is_tampered:
+        print(format_remediation_message(policy_status), file=sys.stderr)
+    store = UndoStore(root, ring_mb=policy.undo_ring_mb)
     if args.list or args.id is None:
         entries = store.list_entries(limit=20)
         if not entries:
@@ -436,7 +442,9 @@ def command_rm(args: argparse.Namespace) -> int:
     from tauhaulity.daemon.undo_store import UndoStore
 
     root = Path(args.root).resolve()
-    policy = Policy.load(policy_path(root))
+    policy, policy_status = Policy.load_with_status(policy_path(root))
+    if policy_status.is_tampered:
+        print(format_remediation_message(policy_status), file=sys.stderr)
     store = UndoStore(root, ring_mb=policy.undo_ring_mb)
     targets: list[Path] = []
     for raw in args.paths:
@@ -631,7 +639,9 @@ def command_apply(args: argparse.Namespace) -> int:
         overrides = parse_form(form_path.read_text(encoding="utf-8"))
     except FormError as exc:
         return _error(f"invalid form: {exc}")
-    current = Policy.load(policy_path(root))
+    current, policy_status = Policy.load_with_status(policy_path(root))
+    if policy_status.is_tampered:
+        print(format_remediation_message(policy_status), file=sys.stderr)
     try:
         merged = current.with_overrides(overrides)
     except PolicyError as exc:
@@ -1148,38 +1158,41 @@ def command_ci(args: argparse.Namespace) -> int:
     from tauhaulity.engine import run_scan
 
     try:
-        result = run_scan(
-            root,
-            policy=Policy(),
-            options=ScanOptions(generate_repro=False, record_telemetry=False),
-        )
+        # Write CI dossiers into a temporary directory so target .tauhaulity state
+        # files and tamper evidence on disk are never mutated or deleted.
+        with tempfile.TemporaryDirectory(prefix="tauhaulity-ci-") as ci_out_dir:
+            result = run_scan(
+                root,
+                policy=Policy(),
+                options=ScanOptions(generate_repro=False, record_telemetry=False),
+                out_dir=ci_out_dir,
+            )
         verdict = result.verdict.name
         score = result.scorecard.score if getattr(result, "scorecard", None) else 0
         blocking = {"CRITICAL", "LEAK_DETECTED", "TAMPERED", "MALICIOUS_PTH", "UNPROTECTED", "CACHE_POISONED", "MISMATCH"}
         advisory = {"WARNING", "CONFLICT_DETECTED", "ZOMBIE_FOUND", "UNPINNED", "STALE"}
         wanted = blocking | (advisory if args.fail_on == "warning" else set())
+        verdict_blocking = {"CRITICAL", VERDICT_SELF_COMPROMISED}
+        if args.fail_on == "warning":
+            verdict_blocking.add("AT_RISK")
         # The context keeps findings keyed by pillar number, not in a list.
         findings = list(result.ctx.findings.values()) if isinstance(result.ctx.findings, dict) else list(result.ctx.findings)
         failing = [finding for finding in findings if getattr(finding, "status", "") in wanted]
-        status = "fail" if failing and args.fail_on != "none" else "pass"
-        if failing and args.fail_on != "none":
+        tamper_warnings = [w for w in result.warnings if w.startswith(STATE_TAMPERED_CODE)]
+        scan_failed = bool(failing or verdict in verdict_blocking or tamper_warnings)
+        status = "fail" if scan_failed and args.fail_on != "none" else "pass"
+        if status == "fail":
             worst = max(worst, EXIT_AT_RISK)
-        # A CI job should not leave dossier files behind in the working tree.
-        for suffix in ("md", "txt", "json"):
-            stale_report = root / f"tauhaulity_report.{suffix}"
-            if stale_report.is_file():
-                try:
-                    stale_report.unlink()
-                except OSError:
-                    pass
-        if (root / ".tauhaulity").is_dir():
-            shutil.rmtree(root / ".tauhaulity", ignore_errors=True)
+        detail = f"{verdict} | score {score}/100 | {len(failing)} blocking finding(s)"
+        if tamper_warnings:
+            detail += f" | {len(tamper_warnings)} state tamper alert(s)"
         gates.append(
             {
                 "gate": "scan",
                 "status": status,
-                "detail": f"{verdict} | score {score}/100 | {len(failing)} blocking finding(s)",
+                "detail": detail,
                 "pillars": [finding.pillar for finding in failing][:6],
+                "verdict_notes": list(result.verdict.notes),
             }
         )
     except SelfIntegrityError:
@@ -1449,23 +1462,23 @@ def command_shield(args: argparse.Namespace) -> int:
     env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1]) + os.pathsep + env.get("PYTHONPATH", "")
 
     shim_dir: Path | None = None
-    if args.children:
-        # A child interpreter that spawns its own Python workers escapes the hook,
-        # so the shim puts arming into sitecustomize and marks the environment.
-        child_env = _hook.guard_propagation(env)
-        shim_root = child_env.get("PYTHONPATH", "").split(os.pathsep)[0]
-        if shim_root:
-            shim_dir = Path(shim_root)
-        env = child_env
-    wrapper = (
-        "import runpy, sys;"
-        "from tauhaulity.runtime import audit_hook;"
-        "audit_hook.arm_shield();"
-        "runpy.run_path(sys.argv[1], run_name='__main__')"
-    )
-    scope = "this process and its Python children" if args.children else "this process"
-    print(f"shield: {'enforcing' if policy.enforce else 'watching'} {argv[0]}, scope {scope}, allowlist {policy.allowlist}")
     try:
+        if args.children:
+            # A child interpreter that spawns its own Python workers escapes the hook,
+            # so the shim puts arming into sitecustomize and marks the environment.
+            child_env = _hook.guard_propagation(env)
+            shim_root = child_env.get("PYTHONPATH", "").split(os.pathsep)[0]
+            if shim_root:
+                shim_dir = Path(shim_root)
+            env = child_env
+        wrapper = (
+            "import runpy, sys;"
+            "from tauhaulity.runtime import audit_hook;"
+            "audit_hook.arm_shield();"
+            "runpy.run_path(sys.argv[1], run_name='__main__')"
+        )
+        scope = "this process and its Python children" if args.children else "this process"
+        print(f"shield: {'enforcing' if policy.enforce else 'watching'} {argv[0]}, scope {scope}, allowlist {policy.allowlist}")
         completed = subprocess.run(  # noqa: S603 - explicit user-invoked command under interpreter guard
             [sys.executable, "-c", wrapper, argv[0], *argv[1:]], env=env, check=False
         )

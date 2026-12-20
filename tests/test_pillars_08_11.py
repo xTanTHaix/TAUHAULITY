@@ -620,8 +620,7 @@ def test_p11_detail_states_current_and_history_counts(
 def test_p11_baseline_suppresses_a_history_finding(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    import json
-
+    from tauhaulity.core.state_seal import ALLOWLIST_STORE_NAME, write_sealed_json
     from tauhaulity.tools.allowlist import baseline_path, fingerprint_hit
     from tauhaulity.tools.git_sentinel import SecretHit
 
@@ -638,8 +637,7 @@ def test_p11_baseline_suppresses_a_history_finding(
         "created_at": "2026-01-01T00:00:00+00:00",
     }
     path = baseline_path(root)
-    path.parent.mkdir(parents=True)
-    path.write_text(json.dumps({"version": 1, "entries": [entry]}), encoding="utf-8")
+    write_sealed_json(path, ALLOWLIST_STORE_NAME, {"version": 1, "entries": [entry]})
 
     finding = p11_git.probe(_context(root))
     assert finding.status == "SECURE"

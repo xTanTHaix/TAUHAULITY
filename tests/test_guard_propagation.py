@@ -191,9 +191,20 @@ def test_enforcement_propagates_into_a_python_child(
     project_root: Path, tmp_path: Path, receiver: _Receiver
 ) -> None:
     site = _site_dir(tmp_path)
-    payload = _run(
-        project_root, _PARENT_SCRIPT, str(site), str(receiver.port), _CHILD_CONNECT
+    driver = tmp_path / "parent_project"
+    driver.mkdir()
+    parent_file = driver / "parent_driver.py"
+    parent_file.write_text(_PARENT_SCRIPT, encoding="utf-8")
+    completed = subprocess.run(
+        [sys.executable, str(parent_file), str(site), str(receiver.port), _CHILD_CONNECT],
+        cwd=str(driver),
+        env=_env(project_root, {"TAUHAULITY_PROJECT_ROOTS": str(driver)}),
+        capture_output=True,
+        text=True,
+        timeout=300,
     )
+    assert completed.returncode == 0, f"stdout={completed.stdout}\nstderr={completed.stderr}"
+    payload = json.loads(completed.stdout.strip().splitlines()[-1])
     assert payload["marker"] == "1"
     assert payload["enforce_env"] == "1"
     assert payload["shim_exists"] is True

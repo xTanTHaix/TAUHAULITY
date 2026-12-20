@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import ast
 import builtins
+import contextlib
 import hashlib
 import hmac
 import inspect
@@ -60,6 +61,45 @@ CRITICAL_SYMBOLS: Final[tuple[tuple[str, str], ...]] = (
     ("tauhaulity.self_guard.negative_control", "run_negative_controls"),
     ("tauhaulity.self_guard.bytecode_audit", "audit_live_bytecode"),
     ("tauhaulity.self_guard.isolated_probe", "run_isolated_self_probe"),
+    ("tauhaulity.core.state_seal", "seal_state_dict"),
+    ("tauhaulity.core.state_seal", "verify_state_dict"),
+    ("tauhaulity.core.state_seal", "verify_state_file"),
+    ("tauhaulity.core.state_seal", "read_sealed_json"),
+    ("tauhaulity.core.state_seal", "write_sealed_json"),
+    ("tauhaulity.core.state_seal", "_derive_store_key"),
+    ("tauhaulity.core.state_seal", "_resolve_root_key"),
+    ("tauhaulity.core.state_seal", "_canonical_json_bytes"),
+    ("tauhaulity.core.state_seal", "_read_state_file_safely"),
+    ("tauhaulity.core.policy", "Policy.save"),
+    ("tauhaulity.core.policy", "Policy.load_with_status"),
+    ("tauhaulity.core.policy", "Policy.load"),
+    ("tauhaulity.core.policy", "Policy.from_dict"),
+    ("tauhaulity.core.policy", "Policy.tampered_defaults"),
+    ("tauhaulity.tools.allowlist", "load_baseline_with_status"),
+    ("tauhaulity.tools.allowlist", "load_baseline"),
+    ("tauhaulity.tools.allowlist", "write_baseline"),
+    ("tauhaulity.tools.suppress", "SuppressionStore.load_with_status"),
+    ("tauhaulity.tools.suppress", "SuppressionStore.load"),
+    ("tauhaulity.tools.suppress", "SuppressionStore.add"),
+    ("tauhaulity.core.verdict", "escalate_verdict_for_state_tamper"),
+    ("tauhaulity.engine", "_check_state_seals"),
+    ("tauhaulity.runtime.provenance", "build_project_snapshot"),
+    ("tauhaulity.runtime.provenance", "verify_file_provenance"),
+    ("tauhaulity.runtime.provenance", "_verify_canonical_provenance"),
+    ("tauhaulity.runtime.provenance", "classify_origin_strict"),
+    ("tauhaulity.runtime.provenance", "is_verified_frozen_stdlib"),
+    ("tauhaulity.runtime.provenance", "snapshot_to_env_file"),
+    ("tauhaulity.runtime.provenance", "load_snapshot_from_env"),
+    ("tauhaulity.runtime.audit_hook", "AuditGuard.apply_policy"),
+    ("tauhaulity.runtime.audit_hook", "AuditGuard._on_audit"),
+    ("tauhaulity.runtime.audit_hook", "AuditGuard._enforce_provenance"),
+    ("tauhaulity.runtime.audit_hook", "AuditGuard._enforce_event"),
+    ("tauhaulity.runtime.audit_hook", "AuditGuard._deny"),
+    ("tauhaulity.runtime.audit_hook", "GuardPolicy.from_env"),
+    ("tauhaulity.runtime.audit_hook", "GuardPolicy.allows"),
+    ("tauhaulity.runtime.audit_hook", "arm_shield"),
+    ("tauhaulity.runtime.audit_hook", "shield"),
+    ("tauhaulity.runtime.audit_hook", "guard_propagation"),
 )
 
 # Cross-module imported symbol bindings that must remain identical to source definitions.
@@ -81,6 +121,15 @@ CRITICAL_BINDINGS: Final[tuple[tuple[str, str, str, str], ...]] = (
     ("tauhaulity.circuit.framing", "aes256_gcm_seal", "tauhaulity.circuit.aead", "aes256_gcm_seal"),
     ("tauhaulity.circuit.framing", "aes256_gcm_open", "tauhaulity.circuit.aead", "aes256_gcm_open"),
     ("tauhaulity.tools.taupack", "open_hybrid_envelope", "tauhaulity.circuit.framing", "open_hybrid_envelope"),
+    ("tauhaulity.core.state_seal", "hkdf_sha512_extract", "tauhaulity.circuit.combiner", "hkdf_sha512_extract"),
+    ("tauhaulity.core.state_seal", "hkdf_sha512_expand", "tauhaulity.circuit.combiner", "hkdf_sha512_expand"),
+    ("tauhaulity.core.policy", "verify_state_file", "tauhaulity.core.state_seal", "verify_state_file"),
+    ("tauhaulity.core.policy", "write_sealed_json", "tauhaulity.core.state_seal", "write_sealed_json"),
+    ("tauhaulity.tools.allowlist", "verify_state_file", "tauhaulity.core.state_seal", "verify_state_file"),
+    ("tauhaulity.tools.allowlist", "write_sealed_json", "tauhaulity.core.state_seal", "write_sealed_json"),
+    ("tauhaulity.tools.suppress", "verify_state_file", "tauhaulity.core.state_seal", "verify_state_file"),
+    ("tauhaulity.tools.suppress", "write_sealed_json", "tauhaulity.core.state_seal", "write_sealed_json"),
+    ("tauhaulity.engine", "verify_state_file", "tauhaulity.core.state_seal", "verify_state_file"),
 )
 
 _C_HASH_MODULES: Final[frozenset[str]] = frozenset({"_hashlib", "_sha2", "_sha512", "_blake2"})
@@ -286,6 +335,126 @@ def _index_ast_defaults(
     return indexed
 
 
+def _decorator_kind(node: ast.expr) -> str | None:
+    """Classify supported descriptor/wrapper AST decorators by canonical name."""
+
+    if isinstance(node, ast.Name) and node.id in {"classmethod", "staticmethod", "contextmanager"}:
+        return node.id
+    if (
+        isinstance(node, ast.Attribute)
+        and isinstance(node.value, ast.Name)
+        and node.value.id == "contextlib"
+        and node.attr == "contextmanager"
+    ):
+        return "contextmanager"
+    return None
+
+
+def _index_ast_decorators(tree: ast.Module) -> dict[str, tuple[str, ...]]:
+    """Index AST decorator tags per qualname in outer-to-inner declaration order."""
+
+    indexed: dict[str, tuple[str, ...]] = {}
+
+    def _visit_body(body: list[ast.stmt], prefix: str) -> None:
+        for stmt in body:
+            if isinstance(stmt, ast.ClassDef):
+                qual = f"{prefix}.{stmt.name}" if prefix else stmt.name
+                _visit_body(stmt.body, qual)
+            elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                qual = f"{prefix}.{stmt.name}" if prefix else stmt.name
+                tags: list[str] = []
+                for dec in stmt.decorator_list:
+                    kind = _decorator_kind(dec)
+                    if kind is not None:
+                        tags.append(kind)
+                if qual not in indexed:
+                    indexed[qual] = tuple(tags)
+
+    _visit_body(tree.body, "")
+    return indexed
+
+
+def _load_contextmanager_helper_code() -> tuple[types.CodeType | None, str | None]:
+    """Re-compile ``contextlib`` source to obtain the genuine ``contextmanager`` helper code."""
+
+    cm_source, cm_filename, cm_err = _read_module_source(contextlib)
+    if cm_err is not None or cm_source is None:
+        return None, cm_err or "contextlib source unavailable"
+    try:
+        cm_compiled = compile(
+            cm_source,
+            cm_filename,
+            "exec",
+            dont_inherit=True,
+            optimize=sys.flags.optimize,
+        )
+    except (SyntaxError, ValueError) as exc:
+        return None, f"cannot compile contextlib source: {exc}"
+    cm_index = _index_code_objects(cm_compiled)
+    helper_code = cm_index.get("contextmanager.<locals>.helper")
+    if helper_code is None:
+        return None, "contextlib source does not define contextmanager.<locals>.helper"
+    return helper_code, None
+
+
+def _unwrap_contextmanager(
+    label: str,
+    live_obj: object,
+    mod_name: str,
+    attr_path: str,
+    expected_helper_code: types.CodeType,
+) -> tuple[types.FunctionType | None, list[str]]:
+    """Verify a ``@contextmanager`` outer wrapper and return its genuine ``__wrapped__`` target."""
+
+    if type(live_obj) is not types.FunctionType:
+        return None, [
+            f"critical symbol {label} expected contextmanager wrapper function, "
+            f"got {type(live_obj).__name__}"
+        ]
+    if live_obj.__globals__ is not contextlib.__dict__:
+        return None, [
+            f"critical symbol {label} contextmanager wrapper __globals__ forged "
+            "(detached from contextlib.__dict__)"
+        ]
+    if live_obj.__module__ != mod_name:
+        return None, [
+            f"critical symbol {label} wrapper module hijacked: expected {mod_name!r}, "
+            f"got {live_obj.__module__!r}"
+        ]
+    if live_obj.__qualname__ != attr_path:
+        return None, [
+            f"critical symbol {label} wrapper qualname hijacked: expected {attr_path!r}, "
+            f"got {live_obj.__qualname__!r}"
+        ]
+    if live_obj.__defaults__ is not None or live_obj.__kwdefaults__ is not None:
+        return None, [f"critical symbol {label} contextmanager wrapper defaults tampered"]
+
+    code_diffs = _compare_code_objects(
+        f"{label} (contextmanager wrapper)", live_obj.__code__, expected_helper_code
+    )
+    if code_diffs:
+        return None, code_diffs
+
+    live_closure = live_obj.__closure__
+    if (
+        live_closure is None
+        or len(live_closure) != 1
+        or not isinstance(live_closure[0], types.CellType)
+    ):
+        return None, [f"critical symbol {label} contextmanager wrapper closure tampered"]
+
+    wrapped = getattr(live_obj, "__wrapped__", None)
+    if type(wrapped) is not types.FunctionType:
+        return None, [
+            f"critical symbol {label} __wrapped__ missing or replaced by {type(wrapped).__name__}"
+        ]
+    if wrapped is not live_closure[0].cell_contents:
+        return None, [
+            f"critical symbol {label} contextmanager closure diverges from __wrapped__"
+        ]
+    return wrapped, []
+
+
 def _compare_function_defaults(
     symbol_label: str,
     live_obj: types.FunctionType,
@@ -485,12 +654,68 @@ def audit_live_bytecode() -> tuple[bool, list[str], int]:
 
         code_index = _index_code_objects(compiled)
         defaults_index = _index_ast_defaults(parsed_ast)
+        decorators_index = _index_ast_decorators(parsed_ast)
+        cm_helper_code: types.CodeType | None = None
+        cm_helper_err: str | None = None
         for attr_path in attr_paths:
             label = f"{mod_name}.{attr_path}"
             live_obj, found = _resolve_attr_path(module, attr_path)
             if not found:
                 failures.append(f"missing critical symbol {label}")
                 continue
+            expected_decorators = decorators_index.get(attr_path, ())
+            has_classmethod = "classmethod" in expected_decorators
+            has_staticmethod = "staticmethod" in expected_decorators
+            has_contextmanager = "contextmanager" in expected_decorators
+
+            if has_classmethod and has_staticmethod:
+                failures.append(f"critical symbol {label} has conflicting classmethod/staticmethod decorators")
+                continue
+            if has_classmethod:
+                if type(live_obj) is not classmethod:
+                    failures.append(
+                        f"critical symbol {label} expected classmethod descriptor, "
+                        f"got {type(live_obj).__name__}"
+                    )
+                    continue
+                live_obj = live_obj.__func__
+            elif type(live_obj) is classmethod:
+                failures.append(
+                    f"critical symbol {label} wrapped by unexpected classmethod descriptor"
+                )
+                continue
+
+            if has_staticmethod:
+                if type(live_obj) is not staticmethod:
+                    failures.append(
+                        f"critical symbol {label} expected staticmethod descriptor, "
+                        f"got {type(live_obj).__name__}"
+                    )
+                    continue
+                live_obj = live_obj.__func__
+            elif type(live_obj) is staticmethod:
+                failures.append(
+                    f"critical symbol {label} wrapped by unexpected staticmethod descriptor"
+                )
+                continue
+
+            if has_contextmanager:
+                if cm_helper_code is None and cm_helper_err is None:
+                    cm_helper_code, cm_helper_err = _load_contextmanager_helper_code()
+                if cm_helper_code is None:
+                    failures.append(
+                        f"cannot verify contextmanager wrapper for {label}: "
+                        f"{cm_helper_err or 'unknown error'}"
+                    )
+                    continue
+                unwrapped, cm_failures = _unwrap_contextmanager(
+                    label, live_obj, mod_name, attr_path, cm_helper_code
+                )
+                if cm_failures or unwrapped is None:
+                    failures.extend(cm_failures)
+                    continue
+                live_obj = unwrapped
+
             if type(live_obj) is not types.FunctionType:
                 failures.append(
                     f"critical symbol {label} replaced by non-function {type(live_obj).__name__}"

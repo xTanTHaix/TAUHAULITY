@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import re
 import subprocess
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Sequence
@@ -780,11 +781,15 @@ def _resolve_baseline(
     if not use_baseline:
         return None
     try:
-        from tauhaulity.tools.allowlist import load_baseline
+        from tauhaulity.core.state_seal import format_remediation_message
+        from tauhaulity.tools.allowlist import load_baseline_with_status
     except ImportError:
         return None
     try:
-        return load_baseline(root)
+        loaded, status = load_baseline_with_status(root)
+        if status.is_tampered:
+            print(format_remediation_message(status), file=sys.stderr)
+        return loaded
     except (OSError, ValueError, RuntimeError):
         return None
 

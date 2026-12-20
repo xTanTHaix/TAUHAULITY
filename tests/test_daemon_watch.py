@@ -22,6 +22,7 @@ import time
 from pathlib import Path
 
 import pytest
+from tauhaulity.core.policy import Policy
 
 import tauhaulity.daemon.watch as watch
 from tauhaulity.daemon.watch import (
@@ -379,7 +380,7 @@ def test_freeze_disabled_by_flag_never_suspends(
     root = _project(tmp_path / "project")
     state = root / ".tauhaulity"
     state.mkdir()
-    (state / "policy.json").write_text(json.dumps({"canary_freeze": True}), encoding="utf-8")
+    Policy(canary_freeze=True).save(state / "policy.json")
     calls: list[int] = []
     monkeypatch.setattr(
         watch, "_suspend_process", lambda pid: calls.append(pid) or True
@@ -438,9 +439,7 @@ def test_freeze_suspends_the_writer_when_policy_allows(
     root = _project(tmp_path / "project")
     state = root / ".tauhaulity"
     state.mkdir()
-    (state / "policy.json").write_text(
-        json.dumps({"canary_freeze": True}), encoding="utf-8"
-    )
+    Policy(canary_freeze=True).save(state / "policy.json")
     monkeypatch.setattr(watch, "_writer_pids", lambda root_path, paths: ([4242], ""))
     monkeypatch.setattr(watch, "_suspend_process", lambda pid: pid == 4242)
     thread, events, results, errors, stop, backends = _run_in_thread(
@@ -472,9 +471,7 @@ def test_freeze_reports_when_no_writer_is_found(
     root = _project(tmp_path / "project")
     state = root / ".tauhaulity"
     state.mkdir()
-    (state / "policy.json").write_text(
-        json.dumps({"canary_freeze": True}), encoding="utf-8"
-    )
+    Policy(canary_freeze=True).save(state / "policy.json")
     monkeypatch.setattr(
         watch,
         "_writer_pids",
@@ -507,9 +504,7 @@ def test_unattributable_writer_is_reported_without_guessing_a_pid(
     root = _project(tmp_path / "project")
     state = root / ".tauhaulity"
     state.mkdir()
-    (state / "policy.json").write_text(
-        json.dumps({"canary_freeze": True}), encoding="utf-8"
-    )
+    Policy(canary_freeze=True).save(state / "policy.json")
     reason = "the Windows handle table is not enumerable from the standard library"
     monkeypatch.setattr(watch, "_writer_pids", lambda root_path, paths: ([], reason))
     suspended: list[int] = []
