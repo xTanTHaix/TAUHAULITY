@@ -111,7 +111,7 @@ def compute_verdict(ctx: ScanContext) -> Verdict:
     risk = min(10.0, risk + 0.25 * len(warning))
     if not ctx.findings:
         risk = 0.0
-    elif max_risk <= 0.0 and mean_risk > 0.0:
+    elif max_risk <= 0.0 < mean_risk:
         risk = min(10.0, mean_risk)
 
     if critical:

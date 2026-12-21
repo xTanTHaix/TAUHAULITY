@@ -206,7 +206,7 @@ def _validate_duration(value: float | None) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError("duration_s must be a number or None")
     duration = float(value)
-    if math.isnan(duration) or duration < 0:
+    if not math.isfinite(duration) or duration < 0:
         raise ValueError("duration_s must not be negative")
     return duration
 
