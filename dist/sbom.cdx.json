@@ -27,42 +27,42 @@
       "version": "0.2.0"
     },
     {
-      "bom-ref": "dist/tauhaulity-0.6.0-py3-none-any.whl",
+      "bom-ref": "dist/tauhaulity-0.6.5-py3-none-any.whl",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "a84bb88fba6d284124bda19dac767a75915540498be5883ae9a4e767a80733cc"
+          "content": "f845cf163e534ae10801c2406d6d50b2d6d697b36a00e23111d9dd8928f5b46d"
         },
         {
           "alg": "SHA-512",
-          "content": "1ff658d632b24cb43cf063c8485a8b004bb347616f4af985be189df053a2807c186542047d107c48d60ce46ea6bc1257da189358f01921b519e1c10569e178f2"
+          "content": "d75a4853c650e5258e66e34ebe041553d5bfad308e8ed44bd0a435d1fbd4d0af83b6f511c679ab2ec4ba2504285d057e70e3f469fe98626f16f917393432952b"
         }
       ],
-      "name": "tauhaulity-0.6.0-py3-none-any.whl",
+      "name": "tauhaulity-0.6.5-py3-none-any.whl",
       "type": "file",
-      "version": "0.6.0"
+      "version": "0.6.5"
     },
     {
       "bom-ref": "dist/tauhaulity.pyz",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "d3944b46ac5b54a7b3f577a33490027a342db7228d17a8a7b5e9bd527ab783e5"
+          "content": "37f268d13e23d85dc0ab0ec02e9125deeb9d897d33a22113f490c955c9fc91f1"
         },
         {
           "alg": "SHA-512",
-          "content": "3fd403168b6f4ebfd0482a4cf63359d8b5db3bbc07a66cabb1c90900ec6d0f75e2be74092b8162d363094ba1379919c7227792af803035a8e0bea796ba0ce350"
+          "content": "02709ad8eededac86383d493a4bbc901f4d39b523e3d722ac04d3812ecb71877210be880631c47b03159d68745d7a933b1c719d2c7156f0cb3c1eaf73944a276"
         }
       ],
       "name": "tauhaulity.pyz",
       "type": "file",
-      "version": "0.6.0"
+      "version": "0.6.5"
     }
   ],
   "dependencies": [
     {
       "dependsOn": [],
-      "ref": "pkg:pypi/tauhaulity@0.6.0"
+      "ref": "pkg:pypi/tauhaulity@0.6.5"
     },
     {
       "dependsOn": [],
@@ -71,7 +71,7 @@
   ],
   "metadata": {
     "component": {
-      "bom-ref": "pkg:pypi/tauhaulity@0.6.0",
+      "bom-ref": "pkg:pypi/tauhaulity@0.6.5",
       "description": "12-pillar project safety scan with containment, OSV advisories, quarantine, undo net and dossier exporter",
       "externalReferences": [
         {
@@ -86,11 +86,11 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "a84bb88fba6d284124bda19dac767a75915540498be5883ae9a4e767a80733cc"
+          "content": "f845cf163e534ae10801c2406d6d50b2d6d697b36a00e23111d9dd8928f5b46d"
         },
         {
           "alg": "SHA-512",
-          "content": "1ff658d632b24cb43cf063c8485a8b004bb347616f4af985be189df053a2807c186542047d107c48d60ce46ea6bc1257da189358f01921b519e1c10569e178f2"
+          "content": "d75a4853c650e5258e66e34ebe041553d5bfad308e8ed44bd0a435d1fbd4d0af83b6f511c679ab2ec4ba2504285d057e70e3f469fe98626f16f917393432952b"
         }
       ],
       "licenses": [
@@ -111,21 +111,21 @@
           "value": "0"
         }
       ],
-      "purl": "pkg:pypi/tauhaulity@0.6.0",
+      "purl": "pkg:pypi/tauhaulity@0.6.5",
       "type": "application",
-      "version": "0.6.0"
+      "version": "0.6.5"
     },
     "tools": {
       "components": [
         {
           "name": "tauhaulity-generate-sbom",
           "type": "application",
-          "version": "0.6.0"
+          "version": "0.6.5"
         }
       ]
     }
   },
-  "serialNumber": "urn:uuid:d43d704d-4af1-5597-9247-1977572e1e79",
+  "serialNumber": "urn:uuid:49f35e21-a954-5432-b4dd-360c437eb01b",
   "specVersion": "1.5",
   "version": 1
 }

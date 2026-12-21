@@ -163,9 +163,12 @@ class PidVerifiedSeqLock:
         pid = os.getpid()
         tid = threading.get_ident()
         with self._mutex:
-            self._ticket = (self._ticket + 1) & TICKET_MASK
+            # Publish holder metadata and timestamp before exposing the odd
+            # ticket so a reader observing odd state never sees stale PID 0.
             self._writer_pid = pid
             self._writer_tid = tid
+            self._last_write_ns = time.monotonic_ns()
+            self._ticket = (self._ticket + 1) & TICKET_MASK
             try:
                 self._payload = material
                 self._has_written = True
@@ -186,17 +189,54 @@ class PidVerifiedSeqLock:
                 budget, which signals a genuine stall rather than a crash.
         """
 
-        for _ in range(self._max_retries):
+        timeout_ns = int(self._timeout_ms * 1_000_000)
+        deadline_ns: int | None = None
+        stall_attempts = 0
+        yield_count = 0
+        while True:
             first = self._ticket
             if first & 1:
-                if self._maybe_recover():
+                if self._maybe_recover(first):
                     continue
-                time.sleep(0)
+                if self._ticket != first:
+                    continue
+                now_ns = time.monotonic_ns()
+                if deadline_ns is None:
+                    deadline_ns = now_ns + timeout_ns
+                if now_ns - self._last_write_ns >= timeout_ns:
+                    stall_attempts += 1
+                    if stall_attempts >= self._max_retries:
+                        raise SeqLockTimeout("writer did not publish within the retry budget")
+                    time.sleep(0)
+                    continue
+                if now_ns >= deadline_ns:
+                    raise SeqLockTimeout("writer did not publish within the timeout deadline")
+                yield_count += 1
+                if yield_count < 16:
+                    time.sleep(0)
+                else:
+                    # Tolerate normal OS writer preemption without burning the
+                    # retry budget inside a single quantum, while keeping wait
+                    # strictly bounded by timeout_ms.
+                    remaining_s = max(0.0, (deadline_ns - now_ns) / 1_000_000_000)
+                    backoff_s = min(0.001, 0.0001 * (1 << min(yield_count - 16, 4)), remaining_s)
+                    time.sleep(backoff_s)
                 continue
             payload = self._payload
+            has_written = self._has_written
             if first == self._ticket:
-                return payload if self._has_written else None
-        raise SeqLockTimeout("writer did not publish within the retry budget")
+                return payload if has_written else None
+            now_ns = time.monotonic_ns()
+            if deadline_ns is None:
+                deadline_ns = now_ns + timeout_ns
+            stall_attempts += 1
+            if stall_attempts >= self._max_retries:
+                if now_ns >= deadline_ns:
+                    raise SeqLockTimeout("writer did not publish within the retry budget")
+                remaining_s = max(0.0, (deadline_ns - now_ns) / 1_000_000_000)
+                time.sleep(min(0.0001, remaining_s))
+            elif stall_attempts >= 8:
+                time.sleep(0)
 
     def try_read(self) -> bytes | None:
         """Return a snapshot or None without raising on contention."""
@@ -235,28 +275,43 @@ class PidVerifiedSeqLock:
         """
 
         with self._mutex:
-            self._ticket = (self._ticket | 1) & TICKET_MASK
             self._writer_pid = int(writer_pid)
             self._writer_tid = 0
             self._last_write_ns = time.monotonic_ns() - int(age_ms * 1_000_000)
+            self._ticket = (self._ticket | 1) & TICKET_MASK
 
-    def _maybe_recover(self) -> bool:
+    def _maybe_recover(self, observed_ticket: int) -> bool:
         """Reclaim an abandoned odd ticket when the holder is provably gone.
 
+        Parameters:
+            observed_ticket: Odd ticket snapshot observed by the caller. Reclaim
+                proceeds only if the lock still holds this exact ticket under
+                the mutex, preventing TOCTOU steals of a newer live write.
+
         Returns:
-            True when the lock was reclaimed, False when the writer is alive or
-            the timeout has not elapsed yet.
+            True when this call reclaimed the abandoned ticket, False when the
+            ticket changed, the writer is alive, or the timeout has not elapsed.
         """
 
+        timeout_ns = self._timeout_ms * 1_000_000
         age_ns = time.monotonic_ns() - self._last_write_ns
-        if age_ns < self._timeout_ms * 1_000_000:
+        if age_ns < timeout_ns:
+            return False
+        if self._ticket != observed_ticket:
             return False
         holder = self._writer_pid
-        if holder == os.getpid() or process_alive(holder):
+        if holder <= 0 or holder == os.getpid() or process_alive(holder):
             return False
         with self._mutex:
-            if not self._ticket & 1:
-                return True
+            if self._ticket != observed_ticket or not (self._ticket & 1):
+                return False
+            # Re-verify age and holder under the mutex so a stale pre-lock probe
+            # can never steal a live writer's newly acquired odd ticket.
+            if time.monotonic_ns() - self._last_write_ns < timeout_ns:
+                return False
+            locked_holder = self._writer_pid
+            if locked_holder <= 0 or locked_holder == os.getpid() or process_alive(locked_holder):
+                return False
             self._ticket = (self._ticket + 1) & TICKET_MASK
             self._writer_pid = 0
             self._writer_tid = 0
