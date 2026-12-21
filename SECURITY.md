@@ -52,7 +52,7 @@ gh attestation verify tauhaulity.pyz --repo xTanTHaix/TAUHAULITY
 1. **Zero Committed Secrets:** Credentials, API keys, private signing keys, and `.env` files MUST NEVER be committed to git or embedded in CI logs, issues, or PRs. Enforcement runs via `gitleaks`, `trivy`, and TAUHAULITY's own credential sentinel (`tauhaulity hook install`).
 2. **Keyless CI Releases & Least Privilege:** Release attestations and platform-wheel publishing use short-lived GitHub Actions **OIDC** tokens (`id-token: write`, `attestations: write`) rather than long-lived personal release signing secrets. All PR jobs run with `contents: read` and `persist-credentials: false`.
 3. **Personal Signing Keys:** Maintainers sign release Git tags (`git tag -s`) using hardware-backed or Ed25519 SSH signing keys registered as GitHub Signing Keys (never stored in the repository; private keys remain exclusively on the maintainer's workstation).
-4. **Rotation & Exposure SLA:** Any credential suspected of exposure MUST be revoked and rotated within **24 hours**, followed by a history audit (`tauhaulity audit`) and a security advisory if release integrity or downstream users could be impacted.
+4. **Rotation & Exposure SLA:** Any credential suspected of exposure MUST be revoked and rotated within **24 hours**, followed by a **full-history secret scan** (`gitleaks detect --source .` covering the entire git history, since default `tauhaulity audit` caps git history inspection at 60 commits), manual review of all findings, and a security advisory if release integrity or downstream users could be impacted.
 
 ## Vulnerability Exploitability eXchange (VEX)
 

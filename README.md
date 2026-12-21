@@ -69,9 +69,9 @@
 
 ```console
 # Download tauhaulity.pyz from https://github.com/xTanTHaix/TAUHAULITY/releases/latest
-# (or build it locally from source with: python scripts/build_release.py)
-python dist/tauhaulity.pyz setup .
-python dist/tauhaulity.pyz
+# and run it from its download location (or build locally into dist/ via: python scripts/build_release.py)
+python tauhaulity.pyz setup .
+python tauhaulity.pyz
 ```
 
 The zipapp is a single ~704 KB self-sealed file built reproducibly from source; it runs on any CPython 3.12+ without a virtual environment, a package manager or network access.

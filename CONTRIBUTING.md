@@ -37,11 +37,12 @@ python scripts/make_demo.py --check
 1. **Runtime Dependencies (Zero-Dependency Invariant):**
    - `tauhaulity` (`pyproject.toml` `dependencies = []`) and `rust_silicon_shield` (empty `[dependencies]` in `Cargo.toml`) accept **no third-party runtime dependencies**. Any proposal to add a runtime dependency requires an explicit architectural RFC and maintainer approval in a public Issue/PR.
 2. **CI and Tooling Dependencies (Hash-Pinned):**
-   - Every development, lint, test, and compliance tool installed in GitHub Actions is declared in a dedicated `.github/requirements-*.txt` file with exact version pins and verified PyPI SHA-256 digests (`pip install --require-hashes`).
+   - Every Python development, lint, test, and compliance tool installed in GitHub Actions is declared in a dedicated `.github/requirements-*.txt` file with exact version pins and verified PyPI SHA-256 digests (`pip install --require-hashes`).
+   - Non-Python CI tooling such as `cargo-audit` is installed via `cargo install --locked` (not a hashed PyPI requirements file).
    - Every GitHub Action is pinned to a full 40-character commit SHA.
 3. **Automated Tracking & Acquisition:**
-   - **Dependabot** tracks updates to pinned GitHub Actions and requirements files (grouped version parity is required for multi-action suites such as `github/codeql-action`).
-   - **OSV Scanner** (`.github/workflows/osv.yml`), **Trivy** (`.github/workflows/security.yml`), and **`cargo audit`** scan continuously on push, PR, and schedule.
+   - **Dependabot** (`.github/dependabot.yml`) tracks updates to pinned `github-actions` weekly (grouped version parity is required for multi-action suites such as `github/codeql-action`). Hash-pinned `.github/requirements-*.txt` files are updated manually via PR review with verified PyPI SHA-256 digests.
+   - **OSV Scanner** (`.github/workflows/osv.yml`), **Trivy** (`.github/workflows/security.yml`), and **`cargo audit`** scan on `push`, `pull_request`, and manual `workflow_dispatch`.
    - **CycloneDX 1.5 SBOM** (`sbom.cdx.json`) is generated deterministically by `scripts/generate_sbom.py`, attached to every GitHub Release, and attested via `actions/attest-sbom`.
 
 ## Developer Certificate of Origin (DCO)
