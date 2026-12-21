@@ -3012,7 +3012,7 @@ class AuditGuard:
             return
         code_obj = args[0]
         try:
-            frame: types.FrameType | None = sys._getframe(1)
+            frame: types.FrameType | None = sys._getframe(1)  # skipcq: PYL-W0212
         except (AttributeError, ValueError):
             self._taint_code_tree(code_obj)
             return
@@ -3397,7 +3397,7 @@ class AuditGuard:
         """Return the module that triggered the event, resolved only on a hit."""
 
         try:
-            frame: types.FrameType | None = sys._getframe(2)
+            frame: types.FrameType | None = sys._getframe(2)  # skipcq: PYL-W0212
         except (AttributeError, ValueError):
             return "unknown"
         while frame is not None:
@@ -3526,7 +3526,7 @@ class AuditGuard:
         """
 
         try:
-            frame: types.FrameType | None = sys._getframe(1)
+            frame: types.FrameType | None = sys._getframe(1)  # skipcq: PYL-W0212
         except (AttributeError, ValueError):
             return _UNKNOWN_PROVENANCE
         if not _snapshot_provided:

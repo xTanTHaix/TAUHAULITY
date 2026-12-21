@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import io
 import json
 import os
 import pickle
@@ -488,8 +489,6 @@ def test_runtime_package_reexports_deserialization_api() -> None:
 def test_inspect_deserialization_handles_file_and_stream_modes() -> None:
     """file and stream-backed bytes/marshal modes must return a 3-tuple and block malicious opcodes."""
 
-    import io
-
     malicious = b"\x80\x04\x8c\x08builtins\x8c\x04eval\x93\x8c\x031+1\x85R."
     file_decision = audit_hook._inspect_deserialization(
         "pickle.load", "file", (io.BytesIO(malicious),), {}, GuardPolicy()
@@ -502,3 +501,18 @@ def test_inspect_deserialization_handles_file_and_stream_modes() -> None:
     )
     assert stream_decision.allowed is False
     assert stream_decision.opcode in {"GLOBAL", "STACK_GLOBAL", "REDUCE"}
+
+
+def test_audit_guard_frame_helpers_in_process() -> None:
+    """Exercise AuditGuard frame helpers in-process without registering a global audit hook."""
+
+    guard = audit_hook.AuditGuard()
+    caller = guard._caller_module()
+    assert isinstance(caller, str) and caller
+
+    prov = guard._enforce_provenance()
+    assert isinstance(prov, audit_hook.Provenance)
+
+    code_obj = compile("1 + 1", "<string>", "eval")
+    guard._observe_exec_event((code_obj,), None)
+    assert guard._is_code_tainted(code_obj) is True
