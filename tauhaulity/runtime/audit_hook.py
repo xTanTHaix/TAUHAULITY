@@ -463,8 +463,6 @@ _STATE_LOCK = threading.RLock()
 _STDLIB_ROOTS_CACHE: tuple[str, ...] | None = None
 _PROJECT_ROOT_OVERRIDE: str | None = None
 
-_UNKNOWN_PROVENANCE = None  # assigned after Provenance is defined
-
 
 def _env_flag(name: str, default: bool) -> bool:
     """Read a boolean environment flag, falling back to a documented default."""
@@ -1468,9 +1466,11 @@ def _extract_source(
             return None, bytes(first)[:_MAX_INSPECT_BYTES], ""
         if isinstance(first, str):
             return None, first.encode("utf-8", "replace")[:_MAX_INSPECT_BYTES], ""
-        return _read_stream_bytes(first)
+        path, data = _read_stream_bytes(first)
+        return path, data, ""
     if mode == "file":
-        return _read_stream_bytes(first)
+        path, data = _read_stream_bytes(first)
+        return path, data, ""
     if mode == "torch":
         if isinstance(first, (str, os.PathLike)):
             path = str(first)
@@ -3012,7 +3012,7 @@ class AuditGuard:
             return
         code_obj = args[0]
         try:
-            frame = sys._getframe(1)
+            frame: types.FrameType | None = sys._getframe(1)
         except (AttributeError, ValueError):
             self._taint_code_tree(code_obj)
             return
@@ -3397,7 +3397,7 @@ class AuditGuard:
         """Return the module that triggered the event, resolved only on a hit."""
 
         try:
-            frame = sys._getframe(2)
+            frame: types.FrameType | None = sys._getframe(2)
         except (AttributeError, ValueError):
             return "unknown"
         while frame is not None:
@@ -3526,7 +3526,7 @@ class AuditGuard:
         """
 
         try:
-            frame = sys._getframe(1)
+            frame: types.FrameType | None = sys._getframe(1)
         except (AttributeError, ValueError):
             return _UNKNOWN_PROVENANCE
         if not _snapshot_provided:
