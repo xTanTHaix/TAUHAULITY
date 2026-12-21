@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import shutil
 import sys
@@ -23,7 +24,7 @@ from tauhaulity import __version__
 from tauhaulity.core.contracts import ScanOptions
 from tauhaulity.core.policy import Policy, PolicyError, policy_path
 from tauhaulity.core.state_seal import STATE_TAMPERED_CODE, format_remediation_message
-from tauhaulity.engine import ScanError, run_scan, summarize
+from tauhaulity.engine import ScanError, ScanResult, run_scan, summarize
 from tauhaulity.self_guard import (
     EXIT_SELF_COMPROMISED,
     SelfIntegrityError,
@@ -36,6 +37,65 @@ EXIT_AT_RISK = 1
 EXIT_CRITICAL = 2
 EXIT_USAGE = 3
 EXIT_UNAVAILABLE = 4
+
+EVERYDAY_COMMANDS: tuple[str, ...] = ("audit", "setup", "review", "fix")
+ADVANCED_COMMANDS: tuple[str, ...] = (
+    "undo",
+    "rm",
+    "free",
+    "ports",
+    "hook",
+    "venv-check",
+    "apply",
+    "doctor",
+    "diff",
+    "ci",
+    "posture",
+    "feed",
+    "quarantine",
+    "guard",
+    "shield",
+    "deps",
+    "vulns",
+    "suppress",
+    "baseline",
+    "honeytoken",
+    "canary",
+    "shim",
+    "watch",
+    "verify",
+    "bench",
+    "pack",
+)
+_COMPACT_AUDIT_MAX_LINES = 20
+_ANSI_ESCAPE_RE = re.compile(
+    r"(?:"
+    r"(?:\x1b\]|\x9d)[^\x07\x1b\x9c]*(?:\x07|\x1b\\|\x9c)?"
+    r"|(?:\x1b[PX^_]|\x90|\x98|\x9e|\x9f)[^\x07\x1b\x9c]*(?:\x07|\x1b\\|\x9c)?"
+    r"|(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]?"
+    r"|\x1b[ -/]*[@-~]"
+    r"|\x1b[@-Z\\\-_=>78]"
+    r"|\x1b"
+    r")"
+)
+
+
+def _sanitize_ascii(
+    value: object,
+    limit: int | None = None,
+    *,
+    single_line: bool = True,
+) -> str:
+    """Strip ANSI/OSC/CSI/DCS/APC escapes and C0/DEL/C1 control characters."""
+
+    stripped = _ANSI_ESCAPE_RE.sub("", str(value))
+    if single_line:
+        cleaned = "".join(ch if 32 <= ord(ch) < 127 else " " for ch in stripped)
+    else:
+        cleaned = "".join(ch if ch == "\n" or 32 <= ord(ch) < 127 else " " for ch in stripped)
+    if limit is not None and len(cleaned) > limit:
+        return cleaned[: limit - 3] + "..." if limit > 3 else cleaned[:limit]
+    return cleaned
 
 _VERDICT_EXIT = {
     "SAFE": EXIT_OK,
@@ -72,6 +132,123 @@ def _error(message: str) -> int:
     return EXIT_USAGE
 
 
+def _subcommand_help_map(parser: argparse.ArgumentParser) -> dict[str, str]:
+    """Extract subcommand help descriptions directly from the configured parser."""
+
+    descriptions: dict[str, str] = {}
+    for action in parser._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            for choice_action in action._choices_actions:
+                descriptions[choice_action.dest] = choice_action.help or ""
+    return descriptions
+
+
+def format_short_help(parser: argparse.ArgumentParser) -> str:
+    """Render progressive-disclosure help highlighting the 4 Everyday commands."""
+
+    prefix = invocation_prefix()
+    descriptions = _subcommand_help_map(parser)
+    total_commands = len(EVERYDAY_COMMANDS) + len(ADVANCED_COMMANDS)
+    lines = [
+        "usage: tauhaulity [-h] [--help-all] [--version] <command> [args...]",
+        "",
+        "12-pillar project safety scan, interactive reviewer, guided remediation,",
+        "undo net, git secret gate, port sweeper and dossier exporter.",
+        "",
+        f"Everyday Commands ({len(EVERYDAY_COMMANDS)}):",
+        f"  {'audit (default)':<16}instant scan with 1-screen summary (<= 20 lines)",
+        f"  {'setup':<16}{descriptions.get('setup', '')}",
+        f"  {'review':<16}{descriptions.get('review', '')}",
+        f"  {'fix':<16}{descriptions.get('fix', '')}",
+        "",
+        "options:",
+        "  -h, --help      show this everyday command summary and exit",
+        f"  --help-all      show all {total_commands} commands grouped by tier and exit",
+        "  --version       show program's version number and exit",
+        "",
+        f"Advanced & Forensic Commands: {len(ADVANCED_COMMANDS)} additional commands.",
+        f"Run '{prefix} --help-all' to list all {total_commands} commands.",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def format_all_help(parser: argparse.ArgumentParser) -> str:
+    """Render all 30 top-level commands grouped into Everyday and Advanced tiers."""
+
+    descriptions = _subcommand_help_map(parser)
+    total_commands = len(EVERYDAY_COMMANDS) + len(ADVANCED_COMMANDS)
+    lines = [
+        "usage: tauhaulity [-h] [--help-all] [--version] <command> [args...]",
+        "",
+        f"All {total_commands} top-level TAUHAULITY commands:",
+        "",
+        f"Everyday Commands ({len(EVERYDAY_COMMANDS)}):",
+    ]
+    for name in EVERYDAY_COMMANDS:
+        label = "audit (default)" if name == "audit" else name
+        lines.append(f"  {label:<16}{descriptions.get(name, '')}")
+    lines.append("")
+    lines.append(f"Advanced & Forensic Commands ({len(ADVANCED_COMMANDS)}):")
+    for name in ADVANCED_COMMANDS:
+        lines.append(f"  {name:<16}{descriptions.get(name, '')}")
+    lines.extend(
+        [
+            "",
+            "options:",
+            "  -h, --help      show the compact everyday command summary and exit",
+            f"  --help-all      show all {total_commands} commands grouped by tier and exit",
+            "  --version       show program's version number and exit",
+        ]
+    )
+    return "\n".join(lines) + "\n"
+
+
+class _ShortHelpAction(argparse.Action):
+    """Print the 4-command progressive-disclosure help text and exit 0."""
+
+    def __init__(
+        self,
+        option_strings: Sequence[str],
+        dest: str = argparse.SUPPRESS,
+        default: object = argparse.SUPPRESS,
+        help: str | None = None,
+    ) -> None:
+        super().__init__(option_strings=option_strings, dest=dest, default=default, nargs=0, help=help)
+
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: object,
+        option_string: str | None = None,
+    ) -> None:
+        parser._print_message(format_short_help(parser), sys.stdout)
+        parser.exit(EXIT_OK)
+
+
+class _AllHelpAction(argparse.Action):
+    """Print all 30 top-level commands grouped cleanly and exit 0."""
+
+    def __init__(
+        self,
+        option_strings: Sequence[str],
+        dest: str = argparse.SUPPRESS,
+        default: object = argparse.SUPPRESS,
+        help: str | None = None,
+    ) -> None:
+        super().__init__(option_strings=option_strings, dest=dest, default=default, nargs=0, help=help)
+
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: object,
+        option_string: str | None = None,
+    ) -> None:
+        parser._print_message(format_all_help(parser), sys.stdout)
+        parser.exit(EXIT_OK)
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Create the argument parser with every supported subcommand.
 
@@ -83,6 +260,18 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="tauhaulity",
         description="12-pillar project safety scan, undo net, git secret gate, port sweeper and dossier exporter.",
+        add_help=False,
+    )
+    parser.add_argument(
+        "-h",
+        "--help",
+        action=_ShortHelpAction,
+        help="show the everyday command summary and exit",
+    )
+    parser.add_argument(
+        "--help-all",
+        action=_AllHelpAction,
+        help="show all 30 commands grouped by tier and exit",
     )
     parser.add_argument("--version", action="version", version=f"tauhaulity {__version__}")
     subparsers = parser.add_subparsers(dest="command")
@@ -95,6 +284,11 @@ def build_parser() -> argparse.ArgumentParser:
     audit.add_argument("--no-repro", action="store_true", help="skip reproduction script synthesis")
     audit.add_argument("--json", action="store_true", help="print a machine readable summary")
     audit.add_argument(
+        "--verbose",
+        action="store_true",
+        help="print all 12 pillar rows, warnings, and full report paths",
+    )
+    audit.add_argument(
         "--strict-self",
         action="store_true",
         help="require a sealed self-manifest even in a source checkout",
@@ -105,6 +299,20 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="preset scan profile: quick (fast/no-repro), strict (deep+strict-self), or ci (json/no-repro)",
     )
+
+    review = subparsers.add_parser("review", help="interactive zero-dep TUI finding reviewer")
+    review.add_argument("path", nargs="?", default=".")
+    review.add_argument("--json", action="store_true", help="emit review queue as JSON")
+    review.add_argument("--plain", action="store_true", help="print plain-text summary without TUI")
+
+    fix = subparsers.add_parser("fix", help="interactive step-by-step guided remediation")
+    fix.add_argument("path", nargs="?", default=".")
+    fix.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="print planned remediations without modifying files or processes",
+    )
+    fix.add_argument("--json", action="store_true", help="emit planned remediations as JSON")
 
     undo = subparsers.add_parser("undo", help="list or restore files captured by the undo net")
     undo.add_argument("--root", default=".")
@@ -368,8 +576,83 @@ def apply_audit_profile(args: argparse.Namespace) -> None:
         args.json = True
 
 
+def _next_audit_hint(result: ScanResult, tamper_warnings: list[str]) -> str:
+    """Pick a single actionable next command without guessing unverified counts."""
+
+    prefix = _sanitize_ascii(invocation_prefix())
+    if tamper_warnings:
+        return _sanitize_ascii(f"next: run '{prefix} fix' to inspect and re-seal tampered state files")
+    p06 = result.finding(6)
+    p11 = result.finding(11)
+    if p06.status != "SAFE" or p11.status != "SAFE" or "STALE_SUPPRESSION" in p06.detail:
+        return _sanitize_ascii(f"next: run '{prefix} review' to resolve flagged items")
+    if any(result.finding(number).status != "SAFE" for number in range(1, 13)):
+        return _sanitize_ascii(f"next: run '{prefix} fix' for guided remediation (or '--verbose' for full matrix)")
+    return _sanitize_ascii(f"next: all clear (run '{prefix} audit --verbose' for all 12 pillars)")
+
+
+def _render_compact_audit(result: ScanResult) -> list[str]:
+    """Render the default one-screen audit summary capped strictly at 20 lines."""
+
+    prefix = _sanitize_ascii(invocation_prefix())
+    card = result.scorecard
+    verdict_name = _sanitize_ascii(result.verdict.name)
+    if card is not None:
+        score_line = (
+            f"score: {card.score}/{card.score_max} "
+            f"(grade {_sanitize_ascii(card.grade)}, {_sanitize_ascii(card.band)}) | "
+            f"verdict: {verdict_name} | risk {result.verdict.risk:.2f}/10.00 | "
+            f"{result.duration_ms:.0f} ms"
+        )
+    else:
+        score_line = f"verdict: {_sanitize_ascii(summarize(result))}"
+
+    head_lines = [f"TAUHAULITY SCAN - {_sanitize_ascii(result.target)}", score_line]
+    tamper_warnings = [w for w in result.warnings if STATE_TAMPERED_CODE in w]
+    non_safe = [
+        result.finding(number)
+        for number in range(1, 13)
+        if result.finding(number).status != "SAFE"
+    ]
+
+    tail_lines: list[str] = []
+    if result.report_paths:
+        labels = _sanitize_ascii(",".join(result.report_paths.keys()))
+        first_parent = _sanitize_ascii(next(iter(result.report_paths.values())).parent)
+        tail_lines.append(f"reports: {labels} in {first_parent}")
+    tail_lines.append(_next_audit_hint(result, tamper_warnings))
+
+    body_budget = max(1, _COMPACT_AUDIT_MAX_LINES - len(head_lines) - len(tail_lines))
+    body_candidates: list[str] = []
+    for warning in tamper_warnings:
+        trimmed = " ".join(_sanitize_ascii(warning).split())
+        if len(trimmed) > 120:
+            trimmed = trimmed[:117] + "..."
+        body_candidates.append(f"warning: {trimmed}")
+    for finding in non_safe:
+        detail = " ".join(_sanitize_ascii(finding.detail).split())[:60]
+        status = _sanitize_ascii(finding.status)
+        body_candidates.append(
+            f"P{finding.pillar:02d} [{status:<17}] risk {finding.risk:4.1f}  {detail}"
+        )
+
+    if not body_candidates:
+        body_lines = ["all 12 pillars SAFE"]
+    elif len(body_candidates) <= body_budget:
+        body_lines = body_candidates
+    else:
+        keep = max(0, body_budget - 1)
+        hidden = len(body_candidates) - keep
+        body_lines = body_candidates[:keep] + [
+            f"... +{hidden} more (run '{prefix} audit --verbose' for all 12 pillars)"
+        ]
+
+    lines = [_sanitize_ascii(line, limit=None, single_line=True) for line in (head_lines + body_lines + tail_lines)]
+    return lines[:_COMPACT_AUDIT_MAX_LINES]
+
+
 def command_audit(args: argparse.Namespace) -> int:
-    """Run a scan, print the pillar matrix and return a CI friendly code."""
+    """Run a scan, print a 1-screen summary (or full matrix with --verbose), and exit."""
 
     apply_audit_profile(args)
     formats = tuple(part.strip() for part in str(args.export).split(",") if part.strip())
@@ -409,7 +692,7 @@ def command_audit(args: argparse.Namespace) -> int:
             "verdict_notes": list(result.verdict.notes),
         }
         print(json.dumps(payload, indent=2, ensure_ascii=False))
-    else:
+    elif bool(getattr(args, "verbose", False)):
         print(f"TAUHAULITY SCAN - {result.target}")
         print("-" * 78)
         for number in range(1, 13):
@@ -421,6 +704,9 @@ def command_audit(args: argparse.Namespace) -> int:
             print(f"report[{name}]: {path}")
         for warning in result.warnings:
             print("warning: " + warning)
+    else:
+        for line in _render_compact_audit(result):
+            print(line)
     return _VERDICT_EXIT.get(result.verdict.name, EXIT_AT_RISK)
 
 
@@ -1899,9 +2185,37 @@ def command_bench(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def command_review(args: argparse.Namespace) -> int:
+    """Launch the zero-dep interactive finding reviewer (or plain/JSON fallback)."""
+
+    from tauhaulity.tools.tui_review import run_review
+
+    outcome = run_review(
+        args.path,
+        as_json=bool(getattr(args, "json", False)),
+        plain=bool(getattr(args, "plain", False)),
+    )
+    return outcome.exit_code
+
+
+def command_fix(args: argparse.Namespace) -> int:
+    """Discover and interactively apply reversible guided remediations."""
+
+    from tauhaulity.tools.guided_fix import run_guided_fix
+
+    outcome = run_guided_fix(
+        args.path,
+        dry_run=bool(getattr(args, "dry_run", False)),
+        as_json=bool(getattr(args, "json", False)),
+    )
+    return outcome.exit_code
+
+
 _HANDLERS = {
     "audit": command_audit,
     "setup": command_setup,
+    "review": command_review,
+    "fix": command_fix,
     "baseline": command_baseline,
     "shim": command_shim,
     "watch": command_watch,

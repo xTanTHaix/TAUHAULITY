@@ -529,3 +529,73 @@ def test_br_system_fails_closed_under_tamper(monkeypatch: pytest.MonkeyPatch) ->
 
     with pytest.raises(SelfIntegrityError):
         bridge.start_monitoring(interval=1.0)
+
+
+def test_sealed_package_native_binary_allowlist_and_tamper(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_pkg = tmp_path / "pkg_native" / "tauhaulity"
+    native_dir = fake_pkg / "primitives" / "_native"
+    native_dir.mkdir(parents=True)
+    init_bytes = b'__version__ = "0.6.5"\n'
+    dll_rel = "tauhaulity/primitives/_native/tauhaulity_silicon_shield.dll"
+    dll_bytes = b"MZ-sealed-native-binary-check"
+    (fake_pkg / "__init__.py").write_bytes(init_bytes)
+    (native_dir / "tauhaulity_silicon_shield.dll").write_bytes(dll_bytes)
+    manifest_bytes = build_canonical_manifest(
+        [("tauhaulity/__init__.py", init_bytes), (dll_rel, dll_bytes)],
+        version="0.6.5",
+    )
+    (fake_pkg / MANIFEST_FILENAME).write_bytes(manifest_bytes)
+
+    fs_reader, fs_lister = manifest_mod._build_filesystem_reader(fake_pkg)
+    monkeypatch.delenv(MANIFEST_ENV_VAR, raising=False)
+    monkeypatch.setattr(
+        manifest_mod,
+        "_load_package_accessors",
+        lambda: (fs_reader, fs_lister, manifest_bytes, "0.6.5"),
+    )
+    ok_clean, mode_clean, _, failures_clean = verify_package_manifest(strict=True)
+    assert ok_clean is True, failures_clean
+    assert mode_clean == "sealed"
+
+    # Unmanifested .dll anywhere outside _native/ fails closed.
+    stray_dll = fake_pkg / "evil.dll"
+    stray_dll.write_bytes(b"evil")
+    ok_stray, mode_stray, _, failures_stray = verify_package_manifest(strict=True)
+    assert ok_stray is False
+    assert mode_stray == "tampered"
+    assert any("evil.dll" in msg for msg in failures_stray)
+    stray_dll.unlink()
+
+    # Unmanifested canonical .so dropped beside manifested .dll fails closed.
+    extra_so = native_dir / "libtauhaulity_silicon_shield.so"
+    extra_so.write_bytes(b"\x7fELF")
+    ok_extra, mode_extra, _, failures_extra = verify_package_manifest(strict=True)
+    assert ok_extra is False
+    assert mode_extra == "tampered"
+    assert any("libtauhaulity_silicon_shield.so" in msg for msg in failures_extra)
+    extra_so.unlink()
+
+    # Single-byte flip in manifested native binary fails closed.
+    mutated = bytearray(dll_bytes)
+    mutated[0] ^= 0x01
+    (native_dir / "tauhaulity_silicon_shield.dll").write_bytes(bytes(mutated))
+    ok_flip, mode_flip, _, failures_flip = verify_package_manifest(strict=True)
+    assert ok_flip is False
+    assert mode_flip == "tampered"
+    assert any("SHA-512" in msg or "BLAKE2b-512" in msg for msg in failures_flip)
+
+    # Manifest forged with non-canonical native binary path outside _native/ fails closed.
+    forged_manifest = build_canonical_manifest(
+        [("tauhaulity/__init__.py", init_bytes), ("tauhaulity/evil.dll", b"evil")],
+        version="0.6.5",
+    )
+    ok_forged, failures_forged, _ = verify_manifest_payload(
+        forged_manifest,
+        lambda rel: {"tauhaulity/__init__.py": init_bytes, "tauhaulity/evil.dll": b"evil"}.get(rel),
+        expected_version="0.6.5",
+    )
+    assert ok_forged is False
+    assert any("not an allowed native binary location" in msg for msg in failures_forged)

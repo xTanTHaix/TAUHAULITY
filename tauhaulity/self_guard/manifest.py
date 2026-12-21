@@ -13,6 +13,7 @@ import hmac
 import importlib.resources
 import json
 import os
+import re
 import zipfile
 import zipimport
 from collections.abc import Callable, Mapping, Sequence
@@ -39,8 +40,42 @@ _EXPECTED_TOP_KEYS: Final[frozenset[str]] = frozenset(
     }
 )
 _EXPECTED_ENTRY_KEYS: Final[frozenset[str]] = frozenset({"sha512", "blake2b", "size"})
-_ZIP_SHADOW_EXTENSIONS: Final[tuple[str, ...]] = (".pyc", ".pyo", ".so", ".pyd", ".pth")
-_FS_SHADOW_EXTENSIONS: Final[tuple[str, ...]] = (".so", ".pyd", ".pth")
+_ZIP_SHADOW_EXTENSIONS: Final[tuple[str, ...]] = (
+    ".pyc",
+    ".pyo",
+    ".so",
+    ".dll",
+    ".pyd",
+    ".pth",
+    ".exe",
+    ".dylib",
+)
+_FS_SHADOW_EXTENSIONS: Final[tuple[str, ...]] = (
+    ".so",
+    ".dll",
+    ".pyd",
+    ".pth",
+    ".exe",
+    ".dylib",
+)
+_VERSIONED_SO_RE: Final[re.Pattern[str]] = re.compile(r"\.so\.\d+(?:\.\d+)*$", re.IGNORECASE)
+_NATIVE_LIB_RELPATH_RE: Final[re.Pattern[str]] = re.compile(
+    rf"^{_PACKAGE_NAME}/primitives/_native/"
+    r"(?:tauhaulity_silicon_shield\.dll|libtauhaulity_silicon_shield\.so|tauhaulity_silicon_shield\.pyd)$"
+)
+
+
+def _is_shadow_extension(path: str, extensions: tuple[str, ...]) -> bool:
+    """Return True for blocked shadow/executable extensions and versioned ``.so.<N>`` names."""
+
+    lower = path.lower()
+    return lower.endswith(extensions) or _VERSIONED_SO_RE.search(lower) is not None
+
+
+def _is_allowed_native_binary_relpath(rel_path: str) -> bool:
+    """Return True only for canonical single-level bundled native shield binaries."""
+
+    return _NATIVE_LIB_RELPATH_RE.fullmatch(rel_path) is not None
 
 
 def _reject_duplicate_json_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
@@ -226,6 +261,13 @@ def _parse_manifest_entries(
             continue
         if norm_key in {_SELF_MANIFEST_RELPATH, MANIFEST_FILENAME}:
             failures.append(f"manifest must not list itself: {norm_key!r}")
+            continue
+        if _is_shadow_extension(norm_key, _FS_SHADOW_EXTENSIONS) and not _is_allowed_native_binary_relpath(
+            norm_key
+        ):
+            failures.append(
+                f"manifest entry path is not an allowed native binary location: {norm_key!r}"
+            )
             continue
         if not isinstance(raw_val, dict):
             failures.append(f"manifest entry {norm_key!r} must be a JSON object")
@@ -497,11 +539,32 @@ def _build_filesystem_reader(
                 kept.append(dname)
             dirnames[:] = kept
             for fname in sorted(filenames):
-                if fname.lower().endswith(_FS_SHADOW_EXTENSIONS):
+                if _is_shadow_extension(fname, _FS_SHADOW_EXTENSIONS):
                     fpath = base / fname
-                    anomalies.append(
-                        f"unexpected executable shadow file in sealed package: {fpath}"
-                    )
+                    if fpath.is_symlink() or fpath.is_junction():
+                        anomalies.append(
+                            f"unexpected symlink executable file in sealed package: {fpath}"
+                        )
+                        continue
+                    try:
+                        resolved_bin = fpath.resolve(strict=True)
+                    except OSError as exc:
+                        anomalies.append(
+                            f"unreadable executable file in sealed package {fpath}: {exc}"
+                        )
+                        continue
+                    if not resolved_bin.is_relative_to(pkg_resolved):
+                        anomalies.append(
+                            f"executable file escapes sealed package root: {fpath}"
+                        )
+                        continue
+                    rel_bin = f"{_PACKAGE_NAME}/{resolved_bin.relative_to(pkg_resolved).as_posix()}"
+                    if _is_allowed_native_binary_relpath(rel_bin):
+                        discovered.add(rel_bin)
+                    else:
+                        anomalies.append(
+                            f"unexpected executable shadow file in sealed package: {fpath}"
+                        )
                     continue
                 if not fname.endswith(".py"):
                     continue
@@ -564,10 +627,14 @@ def _build_zip_reader(
 
             if norm_name.startswith(pkg_prefix):
                 rel = norm_name[len(norm_prefix) :]
-                if rel.lower().endswith(_ZIP_SHADOW_EXTENSIONS):
-                    anomalies.append(
-                        f"unmanifested executable shadow file in ZIP archive: {rel}"
-                    )
+                if _is_shadow_extension(rel, _ZIP_SHADOW_EXTENSIONS):
+                    if _is_allowed_native_binary_relpath(rel):
+                        archive_members[rel] = zf.read(info)
+                        py_files.add(rel)
+                    else:
+                        anomalies.append(
+                            f"unmanifested executable shadow file in ZIP archive: {rel}"
+                        )
                     continue
                 archive_members[rel] = zf.read(info)
                 if rel.endswith(".py"):
@@ -579,7 +646,7 @@ def _build_zip_reader(
                 if norm_name == root_main_member:
                     archive_members[rel_root] = zf.read(info)
                     py_files.add(rel_root)
-                elif rel_root.lower().endswith(_ZIP_SHADOW_EXTENSIONS):
+                elif _is_shadow_extension(rel_root, _ZIP_SHADOW_EXTENSIONS):
                     anomalies.append(
                         f"unmanifested executable shadow file in ZIP archive: {rel_root}"
                     )
@@ -636,7 +703,10 @@ def _check_unmanifested_py_files(
 
     extra_files = sorted(discovered - manifested_norm)
     for extra in extra_files:
-        failures.append(f"unmanifested Python file injected into sealed package: {extra}")
+        if _is_allowed_native_binary_relpath(extra):
+            failures.append(f"unmanifested native binary injected into sealed package: {extra}")
+        else:
+            failures.append(f"unmanifested Python file injected into sealed package: {extra}")
     return failures
 
 

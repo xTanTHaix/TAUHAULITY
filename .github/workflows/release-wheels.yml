@@ -1,0 +1,423 @@
+name: Release Platform Wheels
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional existing release tag to attach verified platform wheels (leave empty for provenance dry-run)"
+        required: false
+        default: ""
+        type: string
+
+concurrency:
+  group: release-wheels-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows-wheel:
+    name: Build and smoke-test Windows wheel (win_amd64)
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v6
+        with:
+          python-version: "3.13"
+
+      - name: Set up Rust stable toolchain
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          toolchain: stable
+
+      - name: Build tauhaulity_silicon_shield cdylib
+        working-directory: rust_silicon_shield
+        run: cargo build --release --locked
+
+      - name: Build Windows platform wheel
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          python scripts/build_release.py `
+            --output dist-win `
+            --native-lib rust_silicon_shield/target/release/tauhaulity_silicon_shield.dll `
+            --platform-tag win_amd64 `
+            --skip-zipapp
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Content dist-win/SHA256SUMS
+
+      - name: Clean-venv smoke test without Rust, Cargo, or checkout target
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $wheels = @(Get-ChildItem -Path "dist-win/tauhaulity-*-py3-none-win_amd64.whl")
+          if ($wheels.Count -ne 1) { throw "Expected exactly 1 Windows platform wheel, found $($wheels.Count)" }
+          $wheel = $wheels[0].FullName
+          $venv = Join-Path $env:RUNNER_TEMP "tauhaulity-win-smoke"
+          if (Test-Path $venv) { Remove-Item -Recurse -Force $venv }
+          python -m venv $venv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $venvPy = Join-Path $venv "Scripts/python.exe"
+          & $venvPy -m pip install --no-deps --no-index $wheel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Remove-Item -Recurse -Force "rust_silicon_shield/target"
+          $env:PATH = (($env:PATH -split ";") | Where-Object { $_ -and $_ -notmatch "cargo|rust|mingw" }) -join ";"
+          Remove-Item Env:PYTHONPATH, Env:TAUHAULITY_SILICON_SHIELD, Env:TAUHAULITY_SHIELD_LIB, Env:TAUHAULITY_NATIVE_LIB, Env:TAUHAULITY_SELF_MANIFEST -ErrorAction SilentlyContinue
+          Push-Location $env:RUNNER_TEMP
+          try {
+            $script = @'
+          import importlib.util
+          import json
+          import pathlib
+          import subprocess
+          import sys
+
+          def run_doctor(*args: str) -> tuple[int, dict]:
+              proc = subprocess.run(
+                  [sys.executable, "-m", "tauhaulity", "doctor", *args, "--json"],
+                  capture_output=True,
+                  text=True,
+                  check=False,
+              )
+              return proc.returncode, json.loads(proc.stdout)
+
+          code, info = run_doctor()
+          assert code == 0, info
+          checks = {item["name"]: item for item in info["checks"]}
+          assert checks["native_engine"]["ok"] is True, checks["native_engine"]
+          assert checks["native_engine"]["detail"].startswith("rust "), checks["native_engine"]
+
+          strict_code, strict_info = run_doctor("--verify-self", "--strict")
+          assert strict_code == 0, strict_info
+          assert strict_info["self_integrity"]["verdict"] == "VERIFIED", strict_info
+          assert strict_info["self_integrity"]["manifest_mode"] == "sealed", strict_info
+
+          spec = importlib.util.find_spec("tauhaulity")
+          assert spec is not None and spec.origin is not None
+          dll_path = pathlib.Path(spec.origin).resolve().parent / "primitives" / "_native" / "tauhaulity_silicon_shield.dll"
+          assert dll_path.is_file(), f"missing bundled DLL: {dll_path}"
+          raw = bytearray(dll_path.read_bytes())
+          raw[len(raw) // 2] ^= 0x01
+          dll_path.write_bytes(bytes(raw))
+
+          tamper_code, tamper_info = run_doctor("--verify-self", "--strict")
+          assert tamper_code == 5, (tamper_code, tamper_info)
+          assert tamper_info["self_integrity"]["verdict"] == "SELF_COMPROMISED", tamper_info
+          print("Windows platform wheel smoke + 1-byte tamper test PASSED")
+          '@
+            $script | & $venvPy -
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            Pop-Location
+          }
+
+      - name: Upload Windows wheel artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheel-win-amd64
+          path: dist-win/tauhaulity-*-py3-none-win_amd64.whl
+          if-no-files-found: error
+          retention-days: 30
+
+  build-linux-wheel:
+    name: Build and smoke-test Linux wheel (ubuntu-22.04 glibc baseline)
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v6
+        with:
+          python-version: "3.13"
+
+      - name: Set up Rust stable toolchain
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          toolchain: stable
+
+      - name: Build tauhaulity_silicon_shield cdylib
+        working-directory: rust_silicon_shield
+        run: cargo build --release --locked
+
+      - name: Build Linux platform wheel with verified glibc tag
+        run: |
+          set -euo pipefail
+          SO_PATH="rust_silicon_shield/target/release/libtauhaulity_silicon_shield.so"
+          test -s "${SO_PATH}"
+          command -v readelf >/dev/null
+          PLATFORM_TAG="$(python -c "import os, re; label, ver = os.confstr('CS_GNU_LIBC_VERSION').split(); assert label == 'glibc' and re.fullmatch(r'[0-9]+\.[0-9]+', ver), (label, ver); print('manylinux_' + ver.replace('.', '_') + '_x86_64')")"
+          echo "Detected platform tag: ${PLATFORM_TAG}"
+          PLATFORM_TAG="${PLATFORM_TAG}" SO_PATH="${SO_PATH}" python - <<'PY'
+          import os
+          import re
+          import subprocess
+          import sys
+
+          tag = os.environ["PLATFORM_TAG"]
+          so_path = os.environ["SO_PATH"]
+          match = re.fullmatch(r"manylinux_(\d+)_(\d+)_x86_64", tag)
+          if match is None:
+              sys.stderr.write(f"Unexpected platform tag format: {tag!r}\n")
+              raise SystemExit(1)
+          max_allowed = (int(match.group(1)), int(match.group(2)), 0)
+
+          ver_info = subprocess.run(
+              ["readelf", "--version-info", so_path],
+              capture_output=True,
+              text=True,
+              check=True,
+          ).stdout
+          glibc_versions: list[tuple[int, int, int]] = []
+          for raw in re.finditer(r"GLIBC_(\d+)\.(\d+)(?:\.(\d+))?", ver_info):
+              glibc_versions.append(
+                  (int(raw.group(1)), int(raw.group(2)), int(raw.group(3) or "0"))
+              )
+          if glibc_versions:
+              max_seen = max(glibc_versions)
+              if max_seen > max_allowed:
+                  sys.stderr.write(
+                      f"ELF GLIBC symbol version {max_seen} exceeds platform tag limit {max_allowed}\n"
+                  )
+                  raise SystemExit(1)
+          else:
+              max_seen = (0, 0, 0)
+
+          dyn_info = subprocess.run(
+              ["readelf", "-d", so_path],
+              capture_output=True,
+              text=True,
+              check=True,
+          ).stdout
+          allowed_needed = {
+              "libc.so.6",
+              "libgcc_s.so.1",
+              "libm.so.6",
+              "libdl.so.2",
+              "libpthread.so.0",
+              "librt.so.1",
+              "ld-linux-x86-64.so.2",
+          }
+          needed = re.findall(r"\(NEEDED\)\s+Shared library:\s+\[([^\]]+)\]", dyn_info)
+          unexpected = sorted(set(needed) - allowed_needed)
+          if unexpected:
+              sys.stderr.write(f"Unexpected non-system DT_NEEDED entries: {unexpected}\n")
+              raise SystemExit(1)
+          print(f"Verified ELF max GLIBC={max_seen} <= {max_allowed}, DT_NEEDED={needed}")
+          PY
+          python scripts/build_release.py \
+            --output dist-linux \
+            --native-lib "${SO_PATH}" \
+            --platform-tag "${PLATFORM_TAG}" \
+            --skip-zipapp
+          cat dist-linux/SHA256SUMS
+
+      - name: Clean-venv smoke test without Rust, Cargo, or checkout target
+        run: |
+          set -euo pipefail
+          WHEEL_COUNT="$(find dist-linux -maxdepth 1 -type f -name 'tauhaulity-*-py3-none-*.whl' | wc -l | tr -d ' ')"
+          test "${WHEEL_COUNT}" -eq 1
+          WHEEL="$(find dist-linux -maxdepth 1 -type f -name 'tauhaulity-*-py3-none-*.whl')"
+          test -n "${WHEEL}"
+          VENV_DIR="${RUNNER_TEMP}/tauhaulity-linux-smoke"
+          rm -rf "${VENV_DIR}"
+          python -m venv "${VENV_DIR}"
+          "${VENV_DIR}/bin/python" -m pip install --no-deps --no-index "${WHEEL}"
+          rm -rf rust_silicon_shield/target
+          CLEAN_PATH="$(printf '%s' "${PATH}" | tr ':' '\n' | grep -viE 'cargo|rust' | paste -sd ':' -)"
+          (
+            cd "${RUNNER_TEMP}"
+            env -u PYTHONPATH -u TAUHAULITY_SILICON_SHIELD -u TAUHAULITY_SHIELD_LIB -u TAUHAULITY_NATIVE_LIB -u TAUHAULITY_SELF_MANIFEST \
+              PATH="${CLEAN_PATH}" "${VENV_DIR}/bin/python" - <<'PY'
+          import importlib.util
+          import json
+          import pathlib
+          import subprocess
+          import sys
+
+          def run_doctor(*args: str) -> tuple[int, dict]:
+              proc = subprocess.run(
+                  [sys.executable, "-m", "tauhaulity", "doctor", *args, "--json"],
+                  capture_output=True,
+                  text=True,
+                  check=False,
+              )
+              return proc.returncode, json.loads(proc.stdout)
+
+          code, info = run_doctor()
+          assert code == 0, info
+          checks = {item["name"]: item for item in info["checks"]}
+          assert checks["native_engine"]["ok"] is True, checks["native_engine"]
+          assert checks["native_engine"]["detail"].startswith("rust "), checks["native_engine"]
+
+          strict_code, strict_info = run_doctor("--verify-self", "--strict")
+          assert strict_code == 0, strict_info
+          assert strict_info["self_integrity"]["verdict"] == "VERIFIED", strict_info
+          assert strict_info["self_integrity"]["manifest_mode"] == "sealed", strict_info
+
+          spec = importlib.util.find_spec("tauhaulity")
+          assert spec is not None and spec.origin is not None
+          so_path = pathlib.Path(spec.origin).resolve().parent / "primitives" / "_native" / "libtauhaulity_silicon_shield.so"
+          assert so_path.is_file(), f"missing bundled SO: {so_path}"
+          raw = bytearray(so_path.read_bytes())
+          raw[len(raw) // 2] ^= 0x01
+          so_path.write_bytes(bytes(raw))
+
+          tamper_code, tamper_info = run_doctor("--verify-self", "--strict")
+          assert tamper_code == 5, (tamper_code, tamper_info)
+          assert tamper_info["self_integrity"]["verdict"] == "SELF_COMPROMISED", tamper_info
+          print("Linux platform wheel smoke + 1-byte tamper test PASSED")
+          PY
+          )
+
+      - name: Upload Linux wheel artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheel-linux-x86_64
+          path: dist-linux/tauhaulity-*-py3-none-manylinux_*_x86_64.whl
+          if-no-files-found: error
+          retention-days: 30
+
+  attest-and-upload:
+    name: Attest platform wheel provenance
+    needs: [build-windows-wheel, build-linux-wheel]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    outputs:
+      release_tag: ${{ steps.resolve_tag.outputs.tag }}
+    steps:
+      - name: Checkout repository for version verification
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: repo
+
+      - name: Download Windows wheel
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wheel-win-amd64
+          path: dist
+
+      - name: Download Linux wheel
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wheel-linux-x86_64
+          path: dist
+
+      - name: Generate SHA256SUMS.wheels
+        run: |
+          set -euo pipefail
+          (
+            cd dist
+            mapfile -t WHLS < <(find . -maxdepth 1 -type f -name 'tauhaulity-*.whl' -printf '%f\n' | LC_ALL=C sort)
+            test "${#WHLS[@]}" -eq 2
+            LC_ALL=C sha256sum "${WHLS[@]}" > SHA256SUMS.wheels
+          )
+          cat dist/SHA256SUMS.wheels
+
+      - name: Attest SLSA Build Provenance for platform wheels
+        id: slsa_attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/tauhaulity-*.whl
+            dist/SHA256SUMS.wheels
+
+      - name: Copy SLSA in-toto provenance bundle for platform wheels
+        env:
+          BUNDLE_PATH: ${{ steps.slsa_attest.outputs.bundle-path }}
+        run: |
+          set -euo pipefail
+          if [ -z "${BUNDLE_PATH}" ] || [ ! -s "${BUNDLE_PATH}" ]; then
+            echo "ERROR: SLSA provenance bundle missing or empty at BUNDLE_PATH='${BUNDLE_PATH}'" >&2
+            exit 1
+          fi
+          cp "${BUNDLE_PATH}" dist/tauhaulity-wheels.intoto.jsonl
+          test -s dist/tauhaulity-wheels.intoto.jsonl
+
+      - name: Upload platform wheel bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tauhaulity-platform-wheels
+          path: |
+            dist/tauhaulity-*.whl
+            dist/SHA256SUMS.wheels
+            dist/tauhaulity-wheels.intoto.jsonl
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Resolve target release tag
+        id: resolve_tag
+        env:
+          RELEASE_TAG_EVENT: ${{ github.event.release.tag_name }}
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          TAG=""
+          if [ -n "${RELEASE_TAG_EVENT}" ]; then
+            TAG="${RELEASE_TAG_EVENT}"
+          elif [ -n "${INPUT_RELEASE_TAG}" ]; then
+            TAG="${INPUT_RELEASE_TAG}"
+          fi
+          if [ -n "${TAG}" ]; then
+            TAG="${TAG}" PYTHONPATH=repo python3 - <<'PY'
+          import os
+          import re
+          import sys
+          from scripts.build_release import project_version
+
+          tag = os.environ["TAG"]
+          if re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:[A-Za-z0-9._-]*)?", tag) is None:
+              sys.stderr.write(f"Invalid release tag format: {tag!r}\n")
+              raise SystemExit(1)
+          expected = f"v{project_version()}"
+          if tag != expected:
+              sys.stderr.write(f"Release tag mismatch: tag={tag!r}, expected={expected!r}\n")
+              raise SystemExit(1)
+          PY
+          fi
+          printf 'tag=%s\n' "${TAG}" >> "${GITHUB_OUTPUT}"
+
+  attach-release-wheels:
+    name: Attach attested platform wheels to GitHub Release
+    needs: attest-and-upload
+    if: needs.attest-and-upload.outputs.release_tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download attested platform wheel bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tauhaulity-platform-wheels
+          path: dist
+
+      - name: Upload verified platform wheels to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          TARGET_TAG: ${{ needs.attest-and-upload.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          mapfile -t WHEELS < <(find dist -maxdepth 1 -type f -name 'tauhaulity-*.whl' | LC_ALL=C sort)
+          test "${#WHEELS[@]}" -eq 2
+          test -s dist/SHA256SUMS.wheels
+          test -s dist/tauhaulity-wheels.intoto.jsonl
+          gh release upload "${TARGET_TAG}" "${WHEELS[@]}" dist/SHA256SUMS.wheels dist/tauhaulity-wheels.intoto.jsonl --repo "${GITHUB_REPOSITORY}" --clobber

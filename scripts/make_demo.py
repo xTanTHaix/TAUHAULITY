@@ -235,7 +235,7 @@ class Session:
 
 # ---------------------------------------------------------------- capture --
 _DEMO_PLAN: tuple[tuple[tuple[str, ...], str], ...] = (
-    ((), "tauhaulity"),
+    (("audit", "--verbose"), "tauhaulity audit --verbose"),
     (("suppress", "list", "."), "tauhaulity suppress list ."),
     (("honeytoken", "deploy", "."), "tauhaulity honeytoken deploy ."),
     (("verify", "tauhaulity_report.md"), "tauhaulity verify tauhaulity_report.md"),
@@ -304,6 +304,7 @@ def _normalise(text: str, project: str) -> str:
     normalised = re.sub(r"\b\d{4}-\d{2}-\d{2}T[0-9:.]+Z", "<timestamp>", normalised)
     normalised = re.sub(r" in \d+ ms", " in 0 ms", normalised)
     normalised = re.sub(r"median \d+ ms", "median 0 ms", normalised)
+    normalised = re.sub(r"\| \d+ ms", "| 0 ms", normalised)
     normalised = re.sub(r"0x[0-9a-fA-F]{4,}", "0x<addr>", normalised)
     normalised = re.sub(r"\b(?:Win32-Native|WSL2-[A-Za-z]+|Linux-[A-Za-z]+)\b", "Dev-Host", normalised)
     normalised = re.sub(r"\b(?:windows-iphlpapi|linux-procfs|wsl-procfs)\b", "<socket-table>", normalised)
