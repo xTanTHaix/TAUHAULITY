@@ -1,4 +1,4 @@
-<h1 align="center">TAUHAULITY</h1>
+﻿<h1 align="center">TAUHAULITY</h1>
 
 <p align="center">
   <img src="docs/TAUHAULITY_Shield_Banner.png" alt="TAUHAULITY: Zero-Dependency Project Shield" width="880">
@@ -31,7 +31,7 @@
 <table width="100%">
 <tr>
 <td width="100%">
-<details><summary><img src="docs/icons/search_doc.png" alt="" width="20" height="20" align="absmiddle"> <strong>Navigation</strong> - quick links to every section</summary>
+<details><summary><img src="docs/icons/search_doc.png" alt="" width="24" height="24" align="absmiddle"> <strong>Navigation</strong> - quick links to every section</summary>
 
 | Section | What you get |
 |---|---|
@@ -182,7 +182,7 @@ What setup deliberately does **not** do:
 <tr>
 <td width="100%">
 <a id="command-reference"></a>
-<details><summary><img src="docs/icons/terminal_cli.png" alt="" width="20" height="20" align="absmiddle"> <strong>Command reference</strong> - all 30 commands, exit codes and files</summary>
+<details><summary><img src="docs/icons/terminal_cli.png" alt="" width="24" height="24" align="absmiddle"> <strong>Command reference</strong> - all 30 commands, exit codes and files</summary>
 
 | Command | Purpose | Mutates state? |
 |---|---|---|
@@ -248,7 +248,7 @@ What setup deliberately does **not** do:
 <tr>
 <td width="100%">
 <a id="daily-workflows"></a>
-<details><summary><img src="docs/icons/refresh_shield.png" alt="" width="20" height="20" align="absmiddle"> <strong>Daily workflows</strong> - copy-paste recipes for each tool</summary>
+<details><summary><img src="docs/icons/refresh_shield.png" alt="" width="24" height="24" align="absmiddle"> <strong>Daily workflows</strong> - copy-paste recipes for each tool</summary>
 
 ### Recover a deleted file
 
@@ -323,7 +323,7 @@ tauhaulity verify report.md --no-machine-key        # require an explicit or env
 <tr>
 <td width="100%">
 <a id="what-the-detectors-actually-catch"></a>
-<details><summary><img src="docs/icons/radar_sweep.png" alt="" width="20" height="20" align="absmiddle"> <strong>What the detectors actually catch</strong> - red-team corpus (100/100) and runtime corpus (30/30)</summary>
+<details><summary><img src="docs/icons/radar_sweep.png" alt="" width="24" height="24" align="absmiddle"> <strong>What the detectors actually catch</strong> - red-team corpus (100/100) and runtime corpus (30/30)</summary>
 
 Claims about detection are worth nothing without a measurement. This repository ships a **red-team corpus of 100 scenarios** (tests/corpus_cases.py), each one a real fixture tree plus the verdict a security review would expect. Every case runs the shipped engine end to end.
 
@@ -371,7 +371,7 @@ python -m pytest tests/test_runtime_corpus.py -o addopts= -q
 <table width="100%">
 <tr>
 <td width="100%">
-<details><summary><img src="docs/icons/eye_reticle.png" alt="" width="20" height="20" align="absmiddle"> <strong>What each detector really is</strong> - mechanism and honest boundary per detector</summary>
+<details><summary><img src="docs/icons/eye_reticle.png" alt="" width="24" height="24" align="absmiddle"> <strong>What each detector really is</strong> - mechanism and honest boundary per detector</summary>
 
 ### What each detector really is
 
@@ -397,7 +397,7 @@ python -m pytest tests/test_runtime_corpus.py -o addopts= -q
 <table width="100%">
 <tr>
 <td width="100%">
-<details><summary><img src="docs/icons/shield_check.png" alt="" width="20" height="20" align="absmiddle"> <strong>Runtime protection added in 0.2.0</strong> - four capabilities that act on live behaviour</summary>
+<details><summary><img src="docs/icons/shield_check.png" alt="" width="24" height="24" align="absmiddle"> <strong>Runtime protection added in 0.2.0</strong> - four capabilities that act on live behaviour</summary>
 
 Beyond the posture pillars, four capabilities now act on live behaviour.
 
@@ -424,7 +424,7 @@ Safety rails on the new surface:
 <tr>
 <td width="100%">
 <a id="the-scorecard"></a>
-<details><summary><img src="docs/icons/shield_fingerprint.png" alt="" width="20" height="20" align="absmiddle"> <strong>The scorecard</strong> - score out of 100, letter grade, aggregate risk and deduction ledger</summary>
+<details><summary><img src="docs/icons/shield_fingerprint.png" alt="" width="24" height="24" align="absmiddle"> <strong>The scorecard</strong> - score out of 100, letter grade, aggregate risk and deduction ledger</summary>
 
 A bare "risk 4.5" answers nothing. Every scan now produces a bounded score with an explicit ceiling, a letter grade, and a ledger that names each deduction, its evidence and how to earn the points back.
 
@@ -457,7 +457,7 @@ tauhaulity audit . --export md       # SEC 0 renders the same numbers as a table
 <tr>
 <td width="100%">
 <a id="does-it-survive-real-use"></a>
-<details><summary><img src="docs/icons/bug_cyber.png" alt="" width="20" height="20" align="absmiddle"> <strong>Does it survive real use</strong> - one hundred scripted command journeys, exit code and output checked</summary>
+<details><summary><img src="docs/icons/bug_cyber.png" alt="" width="24" height="24" align="absmiddle"> <strong>Does it survive real use</strong> - one hundred scripted command journeys, exit code and output checked</summary>
 
 Detection tests prove the scanners work; this corpus proves the **product** works. One hundred scripted journeys run the shipped command line as a real subprocess inside a real project tree, including a directory whose name contains a space. Each journey asserts the exit code, the files that must appear, the output that must contain what matters, and the output that must never appear (no stack trace, no raw secret, no false success).
 
@@ -491,7 +491,7 @@ This corpus found three real product defects on its first run: a stale flag in t
 <table width="100%">
 <tr>
 <td width="100%">
-<details><summary><img src="docs/icons/network_nodes.png" alt="" width="20" height="20" align="absmiddle"> <strong>Framework mapping and hardening actions</strong> - MITRE ATT&CK and OWASP mapping plus the hardening list</summary>
+<details><summary><img src="docs/icons/network_nodes.png" alt="" width="24" height="24" align="absmiddle"> <strong>Framework mapping and hardening actions</strong> - MITRE ATT&CK and OWASP mapping plus the hardening list</summary>
 
 Two sections close the dossier, both derived from the evidence rather than from a static checklist.
 
@@ -520,7 +520,7 @@ The module docstring is explicit that this is a translation layer: mapping an ob
 <tr>
 <td width="100%">
 <a id="containment-running-untrusted-code-under-enforcement"></a>
-<details><summary><img src="docs/icons/firewall_flame.png" alt="" width="20" height="20" align="absmiddle"> <strong>Containment: running untrusted code under enforcement</strong> - what the shield allows, what it refuses and how to reverse a file decision</summary>
+<details><summary><img src="docs/icons/firewall_flame.png" alt="" width="24" height="24" align="absmiddle"> <strong>Containment: running untrusted code under enforcement</strong> - what the shield allows, what it refuses and how to reverse a file decision</summary>
 
 Detection tells you what happened. Containment decides what is allowed to happen. `tauhaulity shield` runs a command with a provenance-aware PEP-578 guard armed:
 
@@ -569,7 +569,7 @@ tauhaulity quarantine purge --id <item>            # explicit deletion only, nev
 <table width="100%">
 <tr>
 <td width="100%">
-<details><summary><img src="docs/icons/hacker_hood.png" alt="" width="20" height="20" align="absmiddle"> <strong>Threat-informed design: what this version was built against</strong> - the primary sources behind the 0.3.0 work</summary>
+<details><summary><img src="docs/icons/hacker_hood.png" alt="" width="24" height="24" align="absmiddle"> <strong>Threat-informed design: what this version was built against</strong> - the primary sources behind the 0.3.0 work</summary>
 
 The 0.3.0 work was driven by primary sources rather than by a feature list.
 
@@ -599,7 +599,7 @@ The coverage of this mapping is measured, not asserted: `scripts/threat_feed_che
 <tr>
 <td width="100%">
 <a id="dependency-advisories-from-osv"></a>
-<details><summary><img src="docs/icons/cloud_keyhole.png" alt="" width="20" height="20" align="absmiddle"> <strong>Dependency advisories from OSV</strong> - known CVEs in the versions you actually ship, with an offline cache</summary>
+<details><summary><img src="docs/icons/cloud_keyhole.png" alt="" width="24" height="24" align="absmiddle"> <strong>Dependency advisories from OSV</strong> - known CVEs in the versions you actually ship, with an offline cache</summary>
 
 A scanner that looks only at your own code misses the most common real-world entry point: a dependency with a known CVE. Tauhaulity answers that with the OSV database, which aggregates advisories from GitHub, PyPI and the OpenSSF.
 
@@ -628,7 +628,7 @@ The dependency *audit* for typosquats, unpinned ranges and direct URLs is local 
 <tr>
 <td width="100%">
 <a id="how-much-protection-does-this-actually-give"></a>
-<details><summary><img src="docs/icons/skull_crossbones.png" alt="" width="20" height="20" align="absmiddle"> <strong>How much protection does this actually give?</strong> - Measured detection versus prevention, one row per scenario</summary>
+<details><summary><img src="docs/icons/skull_crossbones.png" alt="" width="24" height="24" align="absmiddle"> <strong>How much protection does this actually give?</strong> - Measured detection versus prevention, one row per scenario</summary>
 
 Detection is not prevention, and a tool that blurs the two is worse than none. The repository ships a harness that attacks its own guarantees and prints what happened:
 
@@ -689,7 +689,7 @@ So it is a strong detector with a narrow containment layer. It works best on cre
 <tr>
 <td width="100%">
 <a id="threat-coverage-what-this-stops-and-what-it-does-not"></a>
-<details><summary><img src="docs/icons/phishing_hook.png" alt="" width="20" height="20" align="absmiddle"> <strong>Threat coverage: what this stops and what it does not</strong> - one row per threat class, including the classes it cannot cover</summary>
+<details><summary><img src="docs/icons/phishing_hook.png" alt="" width="24" height="24" align="absmiddle"> <strong>Threat coverage: what this stops and what it does not</strong> - one row per threat class, including the classes it cannot cover</summary>
 
 Some 2026 threats a developer tool can act on and some it cannot. A team that assumes coverage it lacks is worse off than one that knows where the boundary sits, so both groups are listed below.
 
@@ -721,7 +721,7 @@ Its scope is narrower than an EDR and its evidence is deeper than a linter's: it
 <tr>
 <td width="100%">
 <a id="the-12-pillars"></a>
-<details><summary><img src="docs/icons/server_db.png" alt="" width="20" height="20" align="absmiddle"> <strong>The 12 pillars</strong> - What each pillar looks at, and what it does not</summary>
+<details><summary><img src="docs/icons/server_db.png" alt="" width="24" height="24" align="absmiddle"> <strong>The 12 pillars</strong> - What each pillar looks at, and what it does not</summary>
 
 | # | Pillar | What the probe measures | Statuses |
 |---|---|---|---|
@@ -747,7 +747,7 @@ Its scope is narrower than an EDR and its evidence is deeper than a linter's: it
 <tr>
 <td width="100%">
 <a id="enforced-vs-reported"></a>
-<details><summary><img src="docs/icons/padlock.png" alt="" width="20" height="20" align="absmiddle"> <strong>Enforced vs reported</strong> - Which claims are enforced by code, and which are advisory</summary>
+<details><summary><img src="docs/icons/padlock.png" alt="" width="24" height="24" align="absmiddle"> <strong>Enforced vs reported</strong> - Which claims are enforced by code, and which are advisory</summary>
 
 | Mechanism | Real behaviour |
 |---|---|
@@ -791,7 +791,7 @@ Its scope is narrower than an EDR and its evidence is deeper than a linter's: it
 <tr>
 <td width="100%">
 <a id="dossiers-and-verification"></a>
-<details><summary><img src="docs/icons/key_cyber.png" alt="" width="20" height="20" align="absmiddle"> <strong>Dossiers and verification</strong> - Signed report formats, key sources and strict tamper checks</summary>
+<details><summary><img src="docs/icons/key_cyber.png" alt="" width="24" height="24" align="absmiddle"> <strong>Dossiers and verification</strong> - Signed report formats, key sources and strict tamper checks</summary>
 
 ### Formats
 
@@ -824,7 +824,7 @@ Verification semantics are deliberately strict: a CRLF conversion, a BOM, a miss
 <tr>
 <td width="100%">
 <a id="policy-and-the-sign-off-form"></a>
-<details><summary><img src="docs/icons/search_doc.png" alt="" width="20" height="20" align="absmiddle"> <strong>Policy and the sign-off form</strong> - Declarative settings driven from dossier checkboxes</summary>
+<details><summary><img src="docs/icons/search_doc.png" alt="" width="24" height="24" align="absmiddle"> <strong>Policy and the sign-off form</strong> - Declarative settings driven from dossier checkboxes</summary>
 
 Every dossier ends with a machine-readable form. Edit it, run `tauhaulity apply <report.md>`, and the policy file becomes the engine's configuration.
 
@@ -849,7 +849,7 @@ The parser raises `FormError` with the line number instead of silently ignoring 
 <tr>
 <td width="100%">
 <a id="architecture"></a>
-<details><summary><img src="docs/icons/network_nodes.png" alt="" width="20" height="20" align="absmiddle"> <strong>Architecture</strong> - Module layout, scan flow, core primitives, adding a pillar</summary>
+<details><summary><img src="docs/icons/network_nodes.png" alt="" width="24" height="24" align="absmiddle"> <strong>Architecture</strong> - Module layout, scan flow, core primitives, adding a pillar</summary>
 
 ```text
 tauhaulity/
@@ -931,7 +931,7 @@ Drop `p13_your_name.py` into tauhaulity/pillars exposing `SPEC = SPEC_BY_KEY["yo
 <tr>
 <td width="100%">
 <a id="native-engine-tiers"></a>
-<details><summary><img src="docs/icons/usb_token.png" alt="" width="20" height="20" align="absmiddle"> <strong>Native engine tiers</strong> - rust, ctypes, python and how to build the native tier</summary>
+<details><summary><img src="docs/icons/usb_token.png" alt="" width="24" height="24" align="absmiddle"> <strong>Native engine tiers</strong> - rust, ctypes, python and how to build the native tier</summary>
 
 ```mermaid
 flowchart LR
@@ -982,7 +982,7 @@ Build artifacts are not shipped: a clean checkout starts on the ctypes tier and 
 <table width="100%">
 <tr>
 <td width="100%">
-<details><summary><img src="docs/icons/server_db.png" alt="" width="20" height="20" align="absmiddle"> <strong>Supported operating systems</strong> - Windows and Linux families verified end to end</summary>
+<details><summary><img src="docs/icons/server_db.png" alt="" width="24" height="24" align="absmiddle"> <strong>Supported operating systems</strong> - Windows and Linux families verified end to end</summary>
 
 Two operating system families, both verified end to end. The matrix below is what was executed, not what is theoretically supported.
 
@@ -1004,7 +1004,7 @@ macOS is not supported and is not claimed: the platform probe would classify it 
 <tr>
 <td width="100%">
 <a id="verified-test-matrix"></a>
-<details><summary><img src="docs/icons/shield_check.png" alt="" width="20" height="20" align="absmiddle"> <strong>Verified test matrix</strong> - Interpreter, platform and suite results</summary>
+<details><summary><img src="docs/icons/shield_check.png" alt="" width="24" height="24" align="absmiddle"> <strong>Verified test matrix</strong> - Interpreter, platform and suite results</summary>
 
 Measured on Windows 11 build 10.0.26300 and WSL2 with Ubuntu (Python 3.13.18t / 3.14.10t / 3.15.2t) and Debian (Python 3.13.5). The whole tree collects **2,089 tests** (`1,570` in `0.6.0a1` plus self-integrity, PQC, taint, state-seal, TUI/fix, platform-wheel, and No-GIL stress suites).
 
@@ -1036,7 +1036,7 @@ python tests/run_all_platforms.py --include-wsl --json
 <tr>
 <td width="100%">
 <a id="benchmarks"></a>
-<details><summary><img src="docs/icons/radar_sweep.png" alt="" width="20" height="20" align="absmiddle"> <strong>Benchmarks</strong> - reproducible latency and throughput numbers (rust vs ctypes)</summary>
+<details><summary><img src="docs/icons/radar_sweep.png" alt="" width="24" height="24" align="absmiddle"> <strong>Benchmarks</strong> - reproducible latency and throughput numbers (rust vs ctypes)</summary>
 
 Measured with `tauhaulity bench`, which runs the real code paths and disables telemetry so measurement never mutates the target.
 
@@ -1064,7 +1064,7 @@ The native tier earns its place on the entropy path, about 170 times faster, whi
 <tr>
 <td width="100%">
 <a id="limitations"></a>
-<details><summary><img src="docs/icons/warning_triangle.png" alt="" width="20" height="20" align="absmiddle"> <strong>Limitations: Platform and packaging</strong> - OS, Python version, free-threaded and artifact boundaries</summary>
+<details><summary><img src="docs/icons/warning_triangle.png" alt="" width="24" height="24" align="absmiddle"> <strong>Limitations: Platform and packaging</strong> - OS, Python version, free-threaded and artifact boundaries</summary>
 
 Every item below is a boundary of this version. Where the limit cannot be fixed in code, it is written down here.
 
@@ -1085,7 +1085,7 @@ Every item below is a boundary of this version. Where the limit cannot be fixed 
 <tr>
 <td width="100%">
 <a id="detection-boundaries"></a>
-<details><summary><img src="docs/icons/broken_lock.png" alt="" width="20" height="20" align="absmiddle"> <strong>Detection boundaries</strong> - What the detectors cannot see, and why</summary>
+<details><summary><img src="docs/icons/broken_lock.png" alt="" width="24" height="24" align="absmiddle"> <strong>Detection boundaries</strong> - What the detectors cannot see, and why</summary>
 
 | Limit | Detail |
 |---|---|
@@ -1115,7 +1115,7 @@ Every item below is a boundary of this version. Where the limit cannot be fixed 
 <tr>
 <td width="100%">
 <a id="operational"></a>
-<details><summary><img src="docs/icons/cloud_keyhole.png" alt="" width="20" height="20" align="absmiddle"> <strong>Operational</strong> - Limits that come from the deployment rather than the code</summary>
+<details><summary><img src="docs/icons/cloud_keyhole.png" alt="" width="24" height="24" align="absmiddle"> <strong>Operational</strong> - Limits that come from the deployment rather than the code</summary>
 
 | Limit | Detail |
 |---|---|
@@ -1136,7 +1136,7 @@ Every item below is a boundary of this version. Where the limit cannot be fixed 
 <tr>
 <td width="100%">
 <a id="development"></a>
-<details><summary><img src="docs/icons/terminal_cli.png" alt="" width="20" height="20" align="absmiddle"> <strong>Development</strong> - Repository layout, running the suites, rebuilding assets and releases</summary>
+<details><summary><img src="docs/icons/terminal_cli.png" alt="" width="24" height="24" align="absmiddle"> <strong>Development</strong> - Repository layout, running the suites, rebuilding assets and releases</summary>
 
 ### Repository at a glance
 
@@ -1273,7 +1273,7 @@ python -m pytest tests/test_release_artifacts.py
 <tr>
 <td width="100%">
 <a id="troubleshooting"></a>
-<details><summary><img src="docs/icons/warning_triangle.png" alt="" width="20" height="20" align="absmiddle"> <strong>Troubleshooting</strong> - Symptom, cause and fix for the failures a user actually hits</summary>
+<details><summary><img src="docs/icons/warning_triangle.png" alt="" width="24" height="24" align="absmiddle"> <strong>Troubleshooting</strong> - Symptom, cause and fix for the failures a user actually hits</summary>
 
 | Symptom | Cause | Fix |
 |---|---|---|
