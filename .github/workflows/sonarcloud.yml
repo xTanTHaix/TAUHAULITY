@@ -1,0 +1,73 @@
+name: SonarQube Cloud
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: sonarcloud-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  sonarcloud:
+    name: SonarQube Cloud (Python + Rust + Coverage)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # Required for SonarQube Cloud secretless OIDC authentication
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # Full history needed for blame and new-code detection
+          persist-credentials: false
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v6
+        with:
+          python-version: "3.13"
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          components: clippy
+
+      - name: Install hash-pinned test and coverage dependencies
+        run: |
+          python -m pip install --require-hashes -r .github/requirements-pytest.txt
+          python -m pip install --require-hashes -r .github/requirements-coverage.txt
+
+      - name: Build native Rust shield and export Clippy JSON report
+        working-directory: rust_silicon_shield
+        run: |
+          cargo clippy --locked --all-targets --message-format=json > ../clippy-report.json
+          cargo build --locked --release
+
+      - name: Run Python test suites and export coverage.xml
+        env:
+          COVERAGE_CORE: sysmon
+        run: |
+          python scripts/build_release.py
+          python -m coverage run --source=tauhaulity -m pytest --no-header
+          python -m coverage run -a --source=tauhaulity -m pytest -o addopts= -m corpus --no-header
+          python -m coverage run -a --source=tauhaulity -m pytest tests/test_release_artifacts.py --no-header
+          python -m coverage xml -o coverage.xml
+
+      - name: Authenticate to SonarQube Cloud via OIDC (secretless)
+        id: sonar_auth
+        uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2.0
+
+      - name: Run SonarQube Cloud scan
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+        with:
+          args: >
+            -Dsonar.organization=${{ steps.sonar_auth.outputs.organization }}
+            -Dsonar.projectKey=${{ steps.sonar_auth.outputs.project-key }}

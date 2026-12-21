@@ -1,0 +1,47 @@
+version = 1
+
+test_patterns = [
+  "**/test_*.py",
+  "**/tests/**/*.py",
+  "**/tests/*.py",
+]
+
+exclude_patterns = [
+  "**/__pycache__/**",
+  "**/.venv/**",
+  "**/venv/**",
+  "**/.tox/**",
+  "**/.pytest_cache/**",
+  "**/*.egg-info/**",
+  "**/dist/**",
+  "**/build/**",
+  "**/target/**",
+  "docs/icons/**",
+  "assets/**",
+]
+
+[[analyzers]]
+name = "python"
+enabled = true
+
+  [analyzers.meta]
+  runtime_version = "3.x.x"
+
+[[analyzers]]
+name = "rust"
+enabled = true
+
+[[analyzers]]
+name = "docker"
+enabled = true
+
+  [analyzers.meta]
+  dockerfile_paths = [".clusterfuzzlite/Dockerfile"]
+
+[[analyzers]]
+name = "shell"
+enabled = true
+
+[[analyzers]]
+name = "secrets"
+enabled = true
