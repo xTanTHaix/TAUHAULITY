@@ -42,12 +42,16 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Run Codacy Analysis CLI
+      - name: Run Codacy Analysis CLI (Bandit security scan)
         uses: codacy/codacy-analysis-cli-action@562ee3e92b8e92df8b67e0a5ff8aa8e261919c08 # v4.4.7
         env:
           DOCKER_API_VERSION: "1.44"
         with:
           project-token: ${{ secrets.CODACY_PROJECT_TOKEN }}
+          # Run the security tool explicitly so GitHub Code Scanning receives a
+          # single SARIF run per category (CodeQL v4 rejects multi-run files and
+          # avoids flooding Security alerts with 12k+ pylint style notices).
+          tool: bandit
           verbose: true
           output: results.sarif
           format: sarif
@@ -58,3 +62,4 @@ jobs:
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066
         with:
           sarif_file: results.sarif
+          category: codacy-bandit
