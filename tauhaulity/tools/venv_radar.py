@@ -641,7 +641,7 @@ def _hash_file(path: Path, state: _RecordState) -> tuple[str, str]:
             state.total_bytes += len(payload)
             digest = hashlib.sha256(payload).digest()
         else:
-            digest = hashlib.sha256()
+            hasher = hashlib.sha256()
             with path.open("rb") as handle:
                 remaining = size
                 while remaining > 0:
@@ -650,7 +650,8 @@ def _hash_file(path: Path, state: _RecordState) -> tuple[str, str]:
                         break
                     state.total_bytes += len(chunk)
                     remaining -= len(chunk)
-                    digest.update(chunk)
+                    hasher.update(chunk)
+            digest = hasher.digest()
     except FileNotFoundError:
         return "", "missing"
     except OSError:

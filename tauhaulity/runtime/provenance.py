@@ -437,7 +437,7 @@ def is_verified_frozen_stdlib(
         return False
     is_bootstrap = modname in _FROZEN_BOOTSTRAP_MODULES
     if not is_bootstrap:
-        stdlib_names = getattr(sys, "stdlib_module_names", frozenset())
+        stdlib_names: frozenset[str] = getattr(sys, "stdlib_module_names", frozenset())
         top_level = modname.split(".", 1)[0]
         if top_level not in stdlib_names:
             return False
