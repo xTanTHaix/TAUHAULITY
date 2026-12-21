@@ -46,7 +46,7 @@ jobs:
       - name: Build native Rust shield for Linux 3.13 FFI verification
         if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.13'
         working-directory: rust_silicon_shield
-        run: cargo build --release
+        run: cargo build --locked --release
 
       - name: Zero-third-party isolated import check
         run: python -S -c "import tauhaulity, tauhaulity.bridge, tauhaulity.bridge.e07_br_telemetry, tauhaulity.defense, tauhaulity.mcp, tauhaulity.self_guard, tauhaulity.circuit, tauhaulity.circuit.sig_gate, tauhaulity.br, tauhaulity.tools.taupack"
@@ -137,15 +137,15 @@ jobs:
 
       - name: cargo clippy
         working-directory: rust_silicon_shield
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: cargo test
         working-directory: rust_silicon_shield
-        run: cargo test
+        run: cargo test --locked
 
       - name: cargo release build
         working-directory: rust_silicon_shield
-        run: cargo build --release
+        run: cargo build --locked --release
 
   reuse:
     name: FSFE REUSE 3.3 compliance

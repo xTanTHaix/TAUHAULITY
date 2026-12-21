@@ -34,6 +34,7 @@ automatic resume: an operator decides when a frozen process runs again.
 from __future__ import annotations
 
 import ctypes
+import math
 import os
 import select
 import struct
@@ -190,7 +191,7 @@ def _validate_interval(value: float) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError("interval_s must be a number")
     interval = float(value)
-    if interval != interval or interval in (float("inf"), float("-inf")):
+    if not math.isfinite(interval):
         raise ValueError("interval_s must be a finite number")
     if interval <= 0:
         raise ValueError("interval_s must be positive")
@@ -205,7 +206,7 @@ def _validate_duration(value: float | None) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError("duration_s must be a number or None")
     duration = float(value)
-    if duration != duration or duration < 0:
+    if math.isnan(duration) or duration < 0:
         raise ValueError("duration_s must not be negative")
     return duration
 
