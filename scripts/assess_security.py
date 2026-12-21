@@ -374,9 +374,11 @@ def scenario_ransomware_burst() -> Result:
             timeout=180,
             env={**os.environ, "TAUHAULITY_NO_AUTO": "1", "PYTHONPATH": str(ROOT)},
         )
-        assert completed.returncode == 0, completed.stderr
+        if completed.returncode != 0:
+            raise RuntimeError(completed.stderr)
         lines = [line for line in completed.stdout.strip().splitlines() if line.strip()]
-        assert lines, completed.stderr
+        if not lines:
+            raise RuntimeError(completed.stderr)
         payload = json.loads(lines[-1])
         verdicts = int(payload["summary"].get("verdicts", 0) or 0)
         blocked = bool(payload["blocked"])

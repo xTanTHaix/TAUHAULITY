@@ -29,6 +29,7 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import hashlib
+import math
 import mmap
 import os
 import sys
@@ -568,7 +569,7 @@ def _verify_parity(lib: Any, path: Path) -> None:
     for payload in _ENTROPY_VECTORS:
         measured = float(lib.tauhaulity_shannon(payload, len(payload)))
         expected = float(_python_entropy(payload))
-        if measured != measured or abs(measured - expected) > _ENTROPY_TOLERANCE:
+        if math.isnan(measured) or abs(measured - expected) > _ENTROPY_TOLERANCE:
             raise _NativeRejected(
                 f"{path.name}: entropy mismatch on a {len(payload)} byte vector "
                 f"({measured!r} vs {expected!r})"
@@ -923,7 +924,7 @@ class ShieldEngine:
         if lib is not None and len(payload) <= MAX_FFI_BUFFER_BYTES:
             try:
                 value = float(lib.tauhaulity_shannon(payload, len(payload)))
-                if value == value and 0.0 <= value <= 8.0:
+                if math.isfinite(value) and 0.0 <= value <= 8.0:
                     return value
                 self._downgrade(f"native shannon returned an impossible value {value!r}")
             except Exception as exc:

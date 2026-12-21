@@ -95,7 +95,9 @@ def test_json_hmac_and_verdict_are_present(tmp_path: Path) -> None:
 
 def test_render_json_is_deterministic(tmp_path: Path) -> None:
     report = build_report(_context(tmp_path / "project"))
-    assert render_json(report) == render_json(report)
+    first = render_json(report)
+    second = render_json(report)
+    assert first == second
 
 
 def test_json_written_file_is_clean_utf8(tmp_path: Path) -> None:

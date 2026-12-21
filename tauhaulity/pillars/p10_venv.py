@@ -158,7 +158,7 @@ def _repro_hint(
         if getattr(report, "typosquat_suspects", None):
             return (
                 "verify the source of "
-                + str(list(report.typosquat_suspects)[0])
+                + str(next(iter(report.typosquat_suspects)))
                 + " before importing it; the name resembles a popular package"
             )
         if findings:
