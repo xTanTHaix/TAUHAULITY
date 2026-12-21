@@ -10,7 +10,7 @@
 
 </div>
 
-<p align="center"><img alt="Python" src="https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14%20%7C%203.15-3776AB?style=flat-square&logo=python&logoColor=white"> <img alt="Free-threaded" src="https://img.shields.io/badge/free--threaded-3.13t%20%7C%203.14t%20%7C%203.15t-2ea44f?style=flat-square"> <img alt="Rust" src="https://img.shields.io/badge/native--tier-rust%20cdylib-CE422B?style=flat-square&logo=rust&logoColor=white"> <img alt="Runtime dependencies" src="https://img.shields.io/badge/runtime%20deps-zero-2ea44f?style=flat-square"> <img alt="Operating systems" src="https://img.shields.io/badge/operating%20systems-2%20(Windows%20%2B%20Linux)-4c8eda?style=flat-square"> <img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server-0078D6?style=flat-square&logo=windows&logoColor=white"> <img alt="Linux" src="https://img.shields.io/badge/Linux-supported-FCC624?style=flat-square&logo=linux&logoColor=black"> <img alt="WSL2" src="https://img.shields.io/badge/WSL2-Ubuntu%20%7C%20Debian-4c8eda?style=flat-square&logo=linux&logoColor=white"> <img alt="Tests" src="https://img.shields.io/badge/tests-1570%20cases-2ea44f?style=flat-square"> <img alt="Usage corpus" src="https://img.shields.io/badge/usage%20corpus-100%2F100%20journeys-2ea44f?style=flat-square"> <img alt="Red-team corpus" src="https://img.shields.io/badge/red--team%20corpus-100%2F100%20detected-2ea44f?style=flat-square"> <img alt="Runtime corpus" src="https://img.shields.io/badge/runtime%20corpus-30%2F30-2ea44f?style=flat-square"> <img alt="License" src="https://img.shields.io/badge/license-MIT-blue?style=flat-square"></p>
+<p align="center"><img alt="Python" src="https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14%20%7C%203.15-3776AB?style=flat-square&logo=python&logoColor=white"> <img alt="Free-threaded" src="https://img.shields.io/badge/free--threaded-3.13t%20%7C%203.14t%20%7C%203.15t-2ea44f?style=flat-square"> <img alt="Rust" src="https://img.shields.io/badge/native--tier-rust%20cdylib-CE422B?style=flat-square&logo=rust&logoColor=white"> <img alt="Runtime dependencies" src="https://img.shields.io/badge/runtime%20deps-zero-2ea44f?style=flat-square"> <img alt="Operating systems" src="https://img.shields.io/badge/operating%20systems-2%20(Windows%20%2B%20Linux)-4c8eda?style=flat-square"> <img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server-0078D6?style=flat-square&logo=windows&logoColor=white"> <img alt="Linux" src="https://img.shields.io/badge/Linux-supported-FCC624?style=flat-square&logo=linux&logoColor=black"> <img alt="WSL2" src="https://img.shields.io/badge/WSL2-Ubuntu%20%7C%20Debian-4c8eda?style=flat-square&logo=linux&logoColor=white"> <img alt="Tests" src="https://img.shields.io/badge/tests-2089%20cases-2ea44f?style=flat-square"> <img alt="Usage corpus" src="https://img.shields.io/badge/usage%20corpus-100%2F100%20journeys-2ea44f?style=flat-square"> <img alt="Red-team corpus" src="https://img.shields.io/badge/red--team%20corpus-100%2F100%20detected-2ea44f?style=flat-square"> <img alt="Runtime corpus" src="https://img.shields.io/badge/runtime%20corpus-30%2F30-2ea44f?style=flat-square"> <img alt="License" src="https://img.shields.io/badge/license-MIT%20%7C%20Apache--2.0-blue?style=flat-square"></p>
 
 <p align="center"><a href="https://osv.dev"><img alt="OSV" src="https://img.shields.io/badge/dependency%20advisories-OSV-4285F4?style=flat-square&logo=google&logoColor=white"></a> <a href="https://github.com/ossf/malicious-packages"><img alt="OpenSSF malicious packages" src="https://img.shields.io/badge/threat%20feed-OpenSSF%20malicious--packages-2ea44f?style=flat-square&logo=openssf&logoColor=white"></a> <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog"><img alt="CISA KEV" src="https://img.shields.io/badge/threat%20intel-CISA%20KEV%202026.11.06-1f6feb?style=flat-square"></a> <a href="#how-much-protection-does-this-actually-give"><img alt="Measured detection and prevention" src="https://img.shields.io/badge/measured-26%20attack%20scenarios-ffd166?style=flat-square"></a> <img alt="Offline" src="https://img.shields.io/badge/network-optional%20by%20design-2ea44f?style=flat-square"> <img alt="Telemetry" src="https://img.shields.io/badge/telemetry-none-2ea44f?style=flat-square"> <img alt="MITRE ATT&CK" src="https://img.shields.io/badge/framework-MITRE%20ATT%26CK%20%2B%20OWASP%20Top%2010-8b949e?style=flat-square"></p>
 
@@ -38,7 +38,7 @@
 | [Start in 60 seconds](#start-in-60-seconds) | Three ways to run it right now |
 | [What one command gives you](#what-one-command-gives-you) | The scan output and the files it writes |
 | [Five-minute setup](#five-minute-setup) | One command that configures a project |
-| [Command reference](#command-reference) | All 27 commands, exit codes, files |
+| [Command reference](#command-reference) | All 30 commands, exit codes, files |
 | [Daily workflows](#daily-workflows) | Copy-paste recipes for each tool |
 | [The 12 pillars](#the-12-pillars) | What each probe measures |
 | [Enforced vs reported](#enforced-vs-reported) | The honesty table |
@@ -72,7 +72,7 @@ python dist/tauhaulity.pyz setup .
 python dist/tauhaulity.pyz
 ```
 
-The zipapp is a single ~611 KB self-sealed file built from this package; it runs on any CPython 3.12+ without a virtual environment, a package manager or network access.
+The zipapp is a single ~704 KB self-sealed file built from this package; it runs on any CPython 3.12+ without a virtual environment, a package manager or network access.
 
 ### Route B: install the built wheel
 
@@ -80,15 +80,17 @@ The repository ships its bit-for-bit reproducible release artifacts in `dist/`, 
 
 ```console
 python scripts/build_release.py              # rebuilds wheel + zipapp + sbom.cdx.json + SHA256SUMS
-python -m pip install dist/tauhaulity-0.6.0-py3-none-any.whl
+python -m pip install dist/tauhaulity-0.6.5-py3-none-any.whl
 tauhaulity setup .
 tauhaulity
 ```
 
 ```console
 # an isolated install, if you prefer one:
-pipx install dist/tauhaulity-0.6.0-py3-none-any.whl
+pipx install dist/tauhaulity-0.6.5-py3-none-any.whl
 ```
+
+GitHub Releases also attach prebuilt, self-sealed platform wheels (`win_amd64` and verified-glibc `manylinux_2_X_x86_64`) bundling `tauhaulity_silicon_shield` without requiring Rust locally, alongside Sigstore SLSA Build Provenance attestations and CycloneDX 1.5 SBOMs.
 
 `dist/SHA256SUMS` covers the wheel, zipapp and CycloneDX 1.5 SBOM (`dist/sbom.cdx.json`), and `tests/test_release_artifacts.py` re-verifies bit-for-bit reproducibility, every PEP 427 RECORD digest, the embedded `self_guard` manifest, `doctor --verify-self --strict`, and an end-to-end zipapp scan on each run.
 
@@ -178,7 +180,7 @@ What setup deliberately does **not** do:
 <tr>
 <td width="100%">
 <a id="command-reference"></a>
-<details><summary>⌨️ <strong>Command reference</strong> - all 27 commands, exit codes and files</summary>
+<details><summary>⌨️ <strong>Command reference</strong> - all 30 commands, exit codes and files</summary>
 
 | Command | Purpose | Mutates state? |
 |---|---|---|
@@ -187,7 +189,10 @@ What setup deliberately does **not** do:
 | `tauhaulity setup [path] --no-hook --baseline` | One-command onboarding | hook, optional baseline |
 | `tauhaulity baseline [path] --reset` | Accept current credential candidates as known | writes allowlist |
 | `tauhaulity baseline --memory` | Capture the executable memory baseline of the interpreter | writes memory baseline |
-| `tauhaulity suppress list / add / reset` | Review and record accepted scanner findings with a reason | writes suppressions |
+| `tauhaulity suppress list / add / reset` | Review and record AST-pinned expiring suppressions (`1d`-`365d` TTL, default `90d`) | writes sealed suppressions |
+| `tauhaulity review [path]` | Interactive zero-dep TUI for triaging findings (secrets masked, non-TTY fallback) | optional suppress/quarantine/baseline |
+| `tauhaulity fix [path] --dry-run` | Guided remediation for tampered state, quarantine items, and wildcard dev ports | applies confirmed fixes |
+| `tauhaulity pack build / verify / import` | Build, verify, or import offline hybrid-signed `.taupack` bundles | writes/imports pack |
 | `tauhaulity deps [path] --json` | Audit declared dependencies before installing them | read-only |
 | `tauhaulity vulns [path] --online --enrich` | Check pinned dependencies against the OSV advisory database | writes a cache |
 | `tauhaulity guard status / denials / policy` | Inspect the interpreter guard and what it blocked | read-only |
@@ -221,6 +226,7 @@ What setup deliberately does **not** do:
 | 2 | CRITICAL verdict |
 | 3 | Usage or runtime error |
 | 4 | Command unavailable in this build |
+| 5 | `SELF_COMPROMISED` (embedded manifest, native binary, or live bytecode integrity failure) |
 
 ### Safety rails
 
@@ -372,7 +378,7 @@ python -m pytest tests/test_runtime_corpus.py -o addopts= -q
 | Credential sentinel | 18 token families (GitHub, GitLab, Google, Slack, Discord, Stripe, SendGrid, Twilio, npm, PyPI, AWS, Azure, JWT, PEM keys, database URIs, high-entropy assignments), masked before anything is written | Pattern and entropy based: an unknown issuer with low entropy is not caught |
 | Git history scan | One bounded `git log --raw` plus batched `cat-file` reads of only the changed blobs; a credential deleted in a later commit is still reported, attributed to the commit that introduced it | Bounded to 200 commits and 1500 blobs by default, and it says when it truncated |
 | Pickle firewall | Walks opcodes with `pickletools.genops` and never deserializes; a benign payload is not flagged | Reports the opcode family, not the full payload |
-| Dangerous API scan | `ast.parse` over project sources, so strings and comments cannot trigger it | Syntactic: it finds the call site, not whether the input is actually attacker controlled |
+| Dangerous API scan | `ast.parse` plus zero-dep intra-procedural `core/taint_lite.py` bounded fixed-point taint lattice | Intra-procedural: reduces stdlib `high` noise by 73.5% (181 -> 48) without missing taint sinks; inter-procedural/dynamic data flow stays outside scope |
 | Bytecode verification | PEP-552 header, timestamp/size or checked-hash mode, `__pycache__` and legacy layouts | Header-level: it detects a stale or forged cache, not a semantically equivalent rewrite |
 | Virtual environment radar | RECORD sha256 per installed file, `sitecustomize`/`usercustomize`, injection paths, offline typosquat distance | Typosquat is a heuristic and the detail says "resembles X (distance N)" |
 | Port sentinel | Native socket tables with owner mapping and conflicting dev-port grouping | Observational: it does not scan remote hosts |
@@ -854,7 +860,7 @@ tauhaulity/
 ├── tauhaulity/
 │   ├── __init__.py                 # import-time guard bootstrap (watch mode)
 │   ├── __main__.py                 # python -m tauhaulity
-│   ├── cli.py                      # argparse dispatcher for 27 commands
+│   ├── cli.py                      # 2-tier argparse dispatcher for 30 commands
 │   ├── engine.py                   # platform, policy, 12 pillars, verdict, dossier
 │   ├── doctor.py                   # capability self-check
 │   ├── bench.py                    # reproducible micro benchmarks
@@ -998,21 +1004,18 @@ macOS is not supported and is not claimed: the platform probe would classify it 
 <a id="verified-test-matrix"></a>
 <details><summary>✅ <strong>Verified test matrix</strong> - Interpreter, platform and suite results</summary>
 
-Measured on Windows 11 build 10.0.26100 and WSL2 with Ubuntu (Python 3.14.4) and Debian (Python 3.13.5). The whole tree collects 1570 tests (1387 in 0.5.0 plus 183 added in 0.6.0a1 across security hardening, BR telemetry, and LIB Circuit suites); every platform row below is a full default run that deselects the slow and corpus markers (248 cases), and both marker sets are run separately and pass.
-
-Every row records the exact interpreter, because two builds of the same minor version can classify the same process memory map differently. The matrix runner now prints this identity itself.
+Measured on Windows 11 build 10.0.26300 and WSL2 with Ubuntu (Python 3.13.18t / 3.14.10t / 3.15.2t) and Debian (Python 3.13.5). The whole tree collects **2,089 tests** (`1,570` in `0.6.0a1` plus self-integrity, PQC, taint, state-seal, TUI/fix, platform-wheel, and No-GIL stress suites).
 
 | Platform | Interpreter | Native tier | Result |
 |---|---|---|---|
-| Windows | CPython 3.12.10, GIL on, JIT absent | ctypes (no artifact shipped) | 1120 passed, 19 skipped |
-| Windows | CPython 3.15.1, GIL on, `sys._jit` present | ctypes | 1121 passed, 18 skipped |
-| WSL2 Ubuntu | CPython 3.14.4 | rust cdylib | 1131 passed, 8 skipped |
-| WSL2 Debian | CPython 3.13.5 | rust cdylib | 1124 passed, 15 skipped |
-| Windows | CPython 3.13.15, 3.14.7 and their free-threaded builds | ctypes | verified earlier in the same session, all green |
-| Windows | rustc 1.98.1, x86_64-pc-windows-gnu | - | cargo test: 24 passed |
-| WSL2 Ubuntu | rustc 1.98.1, Linux x86-64 | - | cargo test: 24 passed |
+| Windows | CPython 3.12.10, GIL on | ctypes | `test_core_spsc`, `test_core_seqlock`, `test_torture`: 21 passed; `test_release_artifacts`: 27 passed; `test_nogil_stress`: **7/7 passed** |
+| WSL2 Ubuntu | CPython 3.13.18t (`GIL_ENABLED=False`) | pure-Python / stress harness | `test_nogil_stress`: **7/7 passed** (`0` races, `0` torn reads, `0` timeouts, `200,000` audit-hook ops) |
+| WSL2 Ubuntu | CPython 3.14.10t (`GIL_ENABLED=False`) | pure-Python / stress harness | `test_nogil_stress`: **7/7 passed** (`61.2M` seqlock reads in 1W31R, `0` errors) |
+| WSL2 Ubuntu | CPython 3.15.2t (`GIL_ENABLED=False`) | pure-Python / stress harness | `test_nogil_stress`: **7/7 passed** (`48.0M` seqlock reads in 1W31R, `0` errors) |
+| Windows / WSL2 | `rustc` (`rust_silicon_shield`) | cdylib + rlib | `cargo test --release`: **67 passed, 0 failed** (`0.72s`) |
+| GitHub Actions CI | Ubuntu & Windows, Python 3.12-3.15 | Rust `.so` on Ubuntu 3.13 | Default, corpus, artifacts, reproducible build, Miri/ASan, ClusterFuzzLite, CodeQL, OSV, security lint, and blocking FSFE REUSE 3.3 gate (`>= 80%` coverage on Ubuntu 3.13) |
 
-Both corpora: **red-team 100/100** and **usage 100/100** (median 136 ms per command). `python -m pytest tests -m slow` adds 18 resilience, live-feed and security-assessment tests, all green; `-m corpus` adds 230 scripted cases, all green.
+Both corpora: **red-team 100/100**, **usage 100/100**, and **runtime 30/30**.
 
 Skips are explicit platform-capability guards: Win32-only probes on Linux, POSIX mode/symlink cases on Windows, and the native-library tests when the cdylib was not built. They are never silent failures.
 
@@ -1065,11 +1068,11 @@ Every item below is a boundary of this version. Where the limit cannot be fixed 
 
 | Limit | Detail |
 |---|---|
-| No shipped native binary | A clean checkout runs the ctypes tier. Building the cdylib is one command per platform, and the Windows path (MinGW, no Visual Studio) is verified in this repository |
+| Native binaries in git | The source checkout carries pure-Python `py3-none-any.whl` and `tauhaulity.pyz`. Prebuilt native platform wheels (`win_amd64`, verified-glibc `manylinux_2_X_x86_64`) are built, smoke-tested with no Rust toolchain, attested, and attached by `release-wheels.yml` on version tags |
 | Windows process attribution | The standard library cannot enumerate which process holds a file handle, so `watch --freeze` on Windows reports **why** it cannot act instead of guessing a PID |
 | Python 3.12 minimum | The interpreter guard uses PEP-578 and PEP-669; on 3.11 the CLI imports but `doctor` refuses by design rather than running with a weaker guarantee |
-| Free-threaded builds | Verified on 3.13t, 3.14t and 3.15t. The PID-verified seqlock has no true no-GIL stress harness beyond the suite, so a race under sustained parallel load is not proven impossible |
-| Release provenance and signing | Release artifacts carry GitHub SLSA Build Provenance attestations (Sigstore) + SHA256SUMS (`gh attestation verify`); commercial Authenticode/notarization and PyPI publication are not shipped |
+| Free-threaded builds | Verified via `tests/test_nogil_stress.py` across `3.13.18t`, `3.14.10t`, and `3.15.2t` (`GIL_ENABLED=False` on WSL2 Ubuntu) plus Windows `3.12.10` (`7/7` pass each, `0` races, `0` torn reads, `0` timeouts after fixing `BUG-PY-058`). Sustained multi-socket production loads beyond the harness remain unmeasured |
+| Release provenance and signing | Release artifacts carry GitHub SLSA Build Provenance attestations (Sigstore) + CycloneDX 1.5 SBOM + SHA256SUMS (`gh attestation verify`); commercial Authenticode/notarization and PyPI publication are not shipped |
 
 </details>
 </td>
@@ -1087,11 +1090,11 @@ Every item below is a boundary of this version. Where the limit cannot be fixed 
 | Sharing the process | Every runtime capability (audit hook, honeytokens, memory baseline) observes **this interpreter process and its children**. A foreign process that never imports the guard is not observed |
 | No kernel driver | No eBPF, ETW or minifilter. The kernel notification backends use inotify and ReadDirectoryChangesW, which are file-system level only |
 | Typosquat is a heuristic | The offline name-distance check reports "resembles requests (distance 1)". It cannot prove intent, and a package that is genuinely new looks the same |
-| Dangerous API scan is syntactic | The AST pass finds call sites, not data flow, so whether the input is attacker controlled is a judgement call for the reviewer |
+| Dangerous API scan is intra-procedural | `core/taint_lite.py` tracks bounded fixed-point taint within each function/scope (including `*args`/`**kwargs`, `lambda`, closures, comprehensions, and container aliasing), cutting stdlib `high` noise from `181` to `48` (`-73.5%`); inter-procedural and dynamic cross-module data flow remain outside scope |
 | Pickle scanning is opcode level | `pickletools.genops` identifies the opcode families; a novel gadget chain built only from "safe" opcodes is out of scope |
 | History scan is bounded | 200 commits and 1500 blobs by default. The report states when it truncated, and older history is not covered |
 | Baseline fingerprint collisions | A credential fingerprint is kind + path + masked value, so two secrets of the same family in one file share a grant; suppression fingerprints are kind + path + symbol, so renaming the enclosing function forces a fresh review |
-| Suppression never expires | A recorded reason and no expiry date. Nothing surfaces a suppression that has become stale; `tauhaulity suppress reset` clears them all |
+| Suppression expiry (`v2`) | Suppressions default to a `90d` TTL (`1d`-`365d`) and are pinned to the AST-body SHA-256 (`STALE_SUPPRESSION` fires on drift or expiry); permanent grants require explicit `--no-expiry --confirm-no-expiry` |
 | Memory baseline scope | Only file-backed executable mappings of the interpreter and its extension modules are digested; JIT-owned anonymous memory is expected to change and is reported as such |
 | Undo net is explicit | Recoverable deletion happens through `tauhaulity rm` or the installed `trm` shim. A plain `rm` or `del` from another shell is not intercepted |
 | Canary and honeytoken coverage | Detection is only as good as the decoys that were deployed, and a process that reads a honeytoken only alerts while the guard is armed |
@@ -1137,13 +1140,13 @@ Every item below is a boundary of this version. Where the limit cannot be fixed 
 
 | Area | Size |
 |---|---|
-| Python package | 45,347 lines across 105 modules |
-| Test suite | 25,409 lines across 86 files (78 test modules, plus conftest, the matrix runner and the corpora) |
-| Generator and hook scripts | 4,874 lines across 10 files (demo assets, security assessment, threat-feed check, false-positive probe, hook dispatcher, release builders) |
+| Python package | 66,346 lines across 122 modules |
+| Test suite | 43,812 lines across 105 files (97 `test_` modules, plus conftest, matrix runner, and corpora) |
+| Generator and hook scripts | 5,714 lines across 11 files (demo assets, security assessment, threat-feed check, false-positive probe, hook dispatcher, release and SBOM builders) |
 | Generated assets | 4 generated files in `docs/` (the session SVG, the scorecard and architecture diagrams and the demo source transcript), rewritten by one command; the hero illustration, circuit specs and cached threat-feed sample are checked in as-is |
-| Repository | `dist/` (0.6.0 wheel, zipapp, sbom.cdx.json, SHA256SUMS) and `docs/` are bit-for-bit reproducible |
-| Rust crate | 1,265 lines across 8 files, zero external crates |
-| Build and matrix scripts | 517 lines across 3 files (release builder, zipapp builder, matrix runner) |
+| Repository | `dist/` (0.6.5 wheel, zipapp, sbom.cdx.json, SHA256SUMS) and `docs/` are bit-for-bit reproducible |
+| Rust crate | 11,160 lines across 20 `.rs` files, zero external crates |
+| Self-guard coverage | 122 `CRITICAL_SYMBOLS` and 26 `CRITICAL_BINDINGS` verified against freshly compiled source |
 
 ### Run the suite
 
@@ -1215,7 +1218,7 @@ python scripts/false_positive_probe.py                      # scan the interpret
 python scripts/false_positive_probe.py path/to/library --json
 ```
 
-The red-team corpus proves the detectors fire on attacks. It cannot prove they stay quiet on ordinary code, because the same author wrote both. The standard library is a large, real, well-reviewed corpus nobody wrote for this test, so it is the fairest control available. Measured on 652 standard-library files: zero credential, pickle, bytecode, install-time or dependency findings; 59 files (9.0 percent) receive a `dangerous_api` review item, which is expected because the standard library really does call `os.system`, `exec` and `compile`; and one heuristic false positive, where `imaplib` combines a socket with a shell spawn for its stream transport. A review item asks a question rather than delivering a verdict, and the suppression store is there for call sites somebody has read.
+The red-team corpus proves the detectors fire on attacks. It cannot prove they stay quiet on ordinary code, because the same author wrote both. The standard library is a large, real, well-reviewed corpus nobody wrote for this test, so it is the fairest control available. Measured on 652 CPython 3.12 standard-library files with `taint_lite`: zero credential, pickle, bytecode, install-time or dependency findings; `166` `dangerous_api` findings across `59` unique files (**`48` `high`**, down from `181` (`-73.5%`), plus `103` `low/REVIEW` and `15` `medium`); and one `reverse_shell_shape` heuristic finding (`imaplib`). A review item asks a question rather than delivering a verdict, and the AST-pinned suppression store (`v2`) records reviewed sites with expiry TTLs.
 
 ### Keep the threat data current
 
@@ -1254,8 +1257,8 @@ python -m pytest tests/test_release_artifacts.py
 
 | Artifact | Size | Purpose |
 |---|---|---|
-| `dist/tauhaulity-0.6.0-py3-none-any.whl` | ~655 KB | Installable distribution with embedded self-manifest and `tauhaulity` console script |
-| `dist/tauhaulity.pyz` | ~611 KB | Single self-sealed file, no install, runs on any CPython 3.12+ |
+| `dist/tauhaulity-0.6.5-py3-none-any.whl` | ~752 KB | Installable distribution with embedded self-manifest and `tauhaulity` console script |
+| `dist/tauhaulity.pyz` | ~704 KB | Single self-sealed file, no install, runs on any CPython 3.12+ |
 | `dist/sbom.cdx.json` | ~3.5 KB | Deterministic CycloneDX 1.5 SBOM (zero third-party runtime deps) |
 | `dist/SHA256SUMS` | - | Checksums covering wheel, zipapp and SBOM |
 
@@ -1293,6 +1296,21 @@ python -m pytest tests/test_release_artifacts.py
 ## 📜 Changelog
 
 <table width="100%">
+<tr>
+<td colspan="2" valign="top">
+<details>
+<summary><strong>0.6.5 (v0.6.5)</strong></summary>
+
+**Stable GA release: Cryptographically sealed control-plane state (`_seal`), Allow-by-Hash runtime provenance, zero-dep intra-procedural `taint_lite` engine, AST-pinned expiring suppressions (`v2`), 2-tier CLI with zero-dep TUI `review` and guided `fix`, sealed `win_amd64` / `manylinux` platform wheels, No-GIL stress verification (`BUG-PY-058`), and FSFE REUSE 3.3 compliance**
+
+- **Control-Plane State Sealing & Allow-by-Hash Provenance (Sprint 1, `PR #13`):** Adds `tauhaulity/core/state_seal.py` (embedded `_seal` JSON field with HKDF-SHA-512 domain-separated keys, single atomic `os.replace`, fail-closed `STATE_TAMPERED`) wired across `policy.py`, `allowlist.py`, `suppress.py`, `engine.py`, `verdict.py`, `cli.py`, and `mcp/server.py`. Hardens `provenance.py` and `audit_hook.py` against spoofed module names, `<frozen>` prefix/code forgery, `compile()` abuse, and closure escapes; fixes `_is_windows_os()` path safety (`BUG-PY-057`) and precompiled honeytoken vetting in `git_sentinel.py`.
+- **Zero-Dep `taint_lite` & AST-Pinned Expiring Suppressions `v2` (Sprint 2, `PR #14`):** Adds `tauhaulity/core/taint_lite.py` (bounded fixed-point 3-state lattice with `*args`/`**kwargs`, `lambda`, `format_spec`, comprehension `:=`, `StringIO.write`, global container mutation, aliasing, loop widening, strict YAML safe-loader checks). Cuts stdlib `high` `dangerous_api` findings from `181` to `48` (`-73.5%`, `196 -> 166` total, `59` files) while keeping corpora at `100/100` red-team, `100/100` usage, and `30/30` runtime. Upgrades `suppress.py` to `v2` with AST-body SHA-256 pinning, `1d`-`365d` TTL (default `90d`), explicit `--no-expiry --confirm-no-expiry`, and `STALE_SUPPRESSION`.
+- **2-Tier CLI, Zero-Dep TUI `review`, Guided `fix` & Platform Wheels (Sprint 3, `PR #15`):** Organizes 30 commands into 2 tiers (`4` Everyday + `26` Advanced) with `<=20`-line default summary and ANSI/OSC sanitization. Adds `tui_review.py` (zero-dep `msvcrt`/`termios`, multi-line PEM masking, `[b]` baseline preview, non-TTY fallback) and `guided_fix.py` (`Policy.tampered_defaults()` re-seal, PID/address-pinned port free protecting `os.getppid()`). Seals canonical `_native/` binaries in `self_guard`, ships `Root-Is-Purelib: false` platform wheel workflows (`release-wheels.yml`, `release-attestation.yml`) with `readelf` glibc audits and no-Rust tamper smoke tests, updates `make_demo.py` to capture `audit --verbose`, and stabilizes `dudect` retries (`|t| < 4.5`).
+- **No-GIL Stress Verification & FSFE REUSE 3.3 (Sprint 4):** Adds `tests/test_nogil_stress.py` and fixes `BUG-PY-058` (double-checked `_owner_lock` first-claim race in `spsc.py`, plus metadata ordering, ticket-verified `_maybe_recover`, and monotonic deadline backoff in `seqlock.py`). Passed `7/7` on Windows `3.12.10` and WSL2 Ubuntu `3.13.18t`, `3.14.10t`, `3.15.2t` (`GIL_ENABLED=False`): `0` torn reads, `0` CRC errors, `0` timeouts, `0` races, and `800,000` audit-hook ops with `0` leaks. Adds `LICENSES/MIT.txt`, `LICENSES/Apache-2.0.txt`, `REUSE.toml`, hash-pinned `.github/requirements-reuse.txt`, and a blocking `reuse` CI job (`326/326` files compliant).
+
+</details>
+</td>
+</tr>
 <tr>
 <td colspan="2" valign="top">
 <details>
@@ -1487,5 +1505,5 @@ If you find this project useful, feel free to buy me a coffee or support the dev
 
 ## 📜 License
 
-Declared in pyproject.toml as **MIT**. No third-party code is vendored: the Python package is standard library only, and the Rust crate has zero external crates. The full text belongs in a `LICENSE` file at the repository root, which this project's working rules leave to the maintainer to add.
+Declared in `pyproject.toml` as **MIT** (and `rust_silicon_shield/Cargo.toml` as **Apache-2.0 OR MIT**). Full verbatim license texts live in `LICENSES/MIT.txt` and `LICENSES/Apache-2.0.txt`, mapped across all repository files via FSFE REUSE 3.3 `REUSE.toml` and enforced by the blocking `reuse` CI job (`326/326` files compliant). No third-party code is vendored: the Python package is standard library only, and the Rust crate has zero external crates.
 

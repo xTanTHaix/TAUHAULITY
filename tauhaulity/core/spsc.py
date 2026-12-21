@@ -63,6 +63,7 @@ class SpscRing:
         self._high_water = 0
         self._producer_thread: int | None = None
         self._consumer_thread: int | None = None
+        self._owner_lock = threading.Lock()
         self._closed = False
 
     def __len__(self) -> int:
@@ -100,9 +101,17 @@ class SpscRing:
         if self._closed:
             raise RuntimeError("ring is closed")
         current = threading.get_ident()
-        if self._producer_thread is None:
-            self._producer_thread = current
-        elif self._producer_thread != current:
+        owner = self._producer_thread
+        if owner is None:
+            # Serialize only the one-time None -> tid claim so free-threaded
+            # callers cannot race past the check while keeping steady-state
+            # single-producer puts completely lock-free.
+            with self._owner_lock:
+                owner = self._producer_thread
+                if owner is None:
+                    self._producer_thread = current
+                    owner = current
+        if owner != current:
             raise ProducerViolation("ring has a single producer by contract")
         material = bytes(payload)
         if len(material) > self._slot_bytes:
@@ -129,9 +138,15 @@ class SpscRing:
         if self._closed:
             raise RuntimeError("ring is closed")
         current = threading.get_ident()
-        if self._consumer_thread is None:
-            self._consumer_thread = current
-        elif self._consumer_thread != current:
+        owner = self._consumer_thread
+        if owner is None:
+            # Mirror put(): atomic first-claim under _owner_lock, lock-free after.
+            with self._owner_lock:
+                owner = self._consumer_thread
+                if owner is None:
+                    self._consumer_thread = current
+                    owner = current
+        if owner != current:
             raise ConsumerViolation("ring has a single consumer by contract")
         if self.empty:
             return None
