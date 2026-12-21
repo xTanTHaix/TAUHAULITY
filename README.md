@@ -329,7 +329,7 @@ tauhaulity verify report.md --no-machine-key        # require an explicit or env
 <tr>
 <td width="100%">
 <a id="what-the-detectors-actually-catch"></a>
-<details><summary><img src="docs/icons/radar_sweep.png" alt="" width="38" height="38" align="absmiddle"> <strong>What the detectors actually catch</strong> - red-team corpus (100/100) and runtime corpus (30/30)</summary>
+<details><summary><img src="docs/icons/radar_sweep.png" alt="" width="38" height="38" align="absmiddle"> <strong>What the detectors actually catch</strong> - red-team (100/100) and runtime (30/30)</summary>
 
 Claims about detection are worth nothing without a measurement. This repository ships a **red-team corpus of 100 scenarios** (tests/corpus_cases.py), each one a real fixture tree plus the verdict a security review would expect. Every case runs the shipped engine end to end.
 
@@ -463,7 +463,7 @@ tauhaulity audit . --export md       # SEC 0 renders the same numbers as a table
 <tr>
 <td width="100%">
 <a id="does-it-survive-real-use"></a>
-<details><summary><img src="docs/icons/bug_cyber.png" alt="" width="38" height="38" align="absmiddle"> <strong>Does it survive real use</strong> - one hundred scripted command journeys, exit code and output checked</summary>
+<details><summary><img src="docs/icons/bug_cyber.png" alt="" width="38" height="38" align="absmiddle"> <strong>Does it survive real use</strong> - 100 scripted CLI journeys checked</summary>
 
 Detection tests prove the scanners work; this corpus proves the **product** works. One hundred scripted journeys run the shipped command line as a real subprocess inside a real project tree, including a directory whose name contains a space. Each journey asserts the exit code, the files that must appear, the output that must contain what matters, and the output that must never appear (no stack trace, no raw secret, no false success).
 
@@ -497,7 +497,7 @@ This corpus found three real product defects on its first run: a stale flag in t
 <table width="100%">
 <tr>
 <td width="100%">
-<details><summary><img src="docs/icons/network_nodes.png" alt="" width="38" height="38" align="absmiddle"> <strong>Framework mapping and hardening actions</strong> - MITRE ATT&CK and OWASP mapping plus the hardening list</summary>
+<details><summary><img src="docs/icons/network_nodes.png" alt="" width="38" height="38" align="absmiddle"> <strong>Framework mapping and hardening actions</strong> - MITRE ATT&CK and OWASP</summary>
 
 Two sections close the dossier, both derived from the evidence rather than from a static checklist.
 
@@ -526,7 +526,7 @@ The module docstring is explicit that this is a translation layer: mapping an ob
 <tr>
 <td width="100%">
 <a id="containment-running-untrusted-code-under-enforcement"></a>
-<details><summary><img src="docs/icons/firewall_flame.png" alt="" width="38" height="38" align="absmiddle"> <strong>Containment: running untrusted code under enforcement</strong> - what the shield allows, what it refuses and how to reverse a file decision</summary>
+<details><summary><img src="docs/icons/firewall_flame.png" alt="" width="38" height="38" align="absmiddle"> <strong>Containment</strong> - allowed vs refused calls and reversing file blocks</summary>
 
 Detection tells you what happened. Containment decides what is allowed to happen. `tauhaulity shield` runs a command with a provenance-aware PEP-578 guard armed:
 
@@ -575,7 +575,7 @@ tauhaulity quarantine purge --id <item>            # explicit deletion only, nev
 <table width="100%">
 <tr>
 <td width="100%">
-<details><summary><img src="docs/icons/hacker_hood.png" alt="" width="38" height="38" align="absmiddle"> <strong>Threat-informed design: what this version was built against</strong> - the primary sources behind the 0.3.0 work</summary>
+<details><summary><img src="docs/icons/hacker_hood.png" alt="" width="38" height="38" align="absmiddle"> <strong>Threat-informed design</strong> - primary sources behind 0.3.0</summary>
 
 The 0.3.0 work was driven by primary sources rather than by a feature list.
 
@@ -605,7 +605,7 @@ The coverage of this mapping is measured, not asserted: `scripts/threat_feed_che
 <tr>
 <td width="100%">
 <a id="dependency-advisories-from-osv"></a>
-<details><summary><img src="docs/icons/cloud_keyhole.png" alt="" width="38" height="38" align="absmiddle"> <strong>Dependency advisories from OSV</strong> - known CVEs in the versions you actually ship, with an offline cache</summary>
+<details><summary><img src="docs/icons/cloud_keyhole.png" alt="" width="38" height="38" align="absmiddle"> <strong>Dependency advisories from OSV</strong> - pinned CVEs with offline cache</summary>
 
 A scanner that looks only at your own code misses the most common real-world entry point: a dependency with a known CVE. Tauhaulity answers that with the OSV database, which aggregates advisories from GitHub, PyPI and the OpenSSF.
 
@@ -634,7 +634,7 @@ The dependency *audit* for typosquats, unpinned ranges and direct URLs is local 
 <tr>
 <td width="100%">
 <a id="how-much-protection-does-this-actually-give"></a>
-<details><summary><img src="docs/icons/skull_crossbones.png" alt="" width="38" height="38" align="absmiddle"> <strong>How much protection does this actually give?</strong> - Measured detection versus prevention, one row per scenario</summary>
+<details><summary><img src="docs/icons/skull_crossbones.png" alt="" width="38" height="38" align="absmiddle"> <strong>How much protection does this give?</strong> - measured per scenario</summary>
 
 Detection is not prevention, and a tool that blurs the two is worse than none. The repository ships a harness that attacks its own guarantees and prints what happened:
 
@@ -695,7 +695,7 @@ So it is a strong detector with a narrow containment layer. It works best on cre
 <tr>
 <td width="100%">
 <a id="threat-coverage-what-this-stops-and-what-it-does-not"></a>
-<details><summary><img src="docs/icons/phishing_hook.png" alt="" width="38" height="38" align="absmiddle"> <strong>Threat coverage: what this stops and what it does not</strong> - one row per threat class, including the classes it cannot cover</summary>
+<details><summary><img src="docs/icons/phishing_hook.png" alt="" width="38" height="38" align="absmiddle"> <strong>Threat coverage</strong> - what this stops and what it does not</summary>
 
 Some 2026 threats a developer tool can act on and some it cannot. A team that assumes coverage it lacks is worse off than one that knows where the boundary sits, so both groups are listed below.
 
@@ -1070,7 +1070,7 @@ The native tier earns its place on the entropy path, about 170 times faster, whi
 <tr>
 <td width="100%">
 <a id="limitations"></a>
-<details><summary><img src="docs/icons/warning_triangle.png" alt="" width="38" height="38" align="absmiddle"> <strong>Limitations: Platform and packaging</strong> - OS, Python version, free-threaded and artifact boundaries</summary>
+<details><summary><img src="docs/icons/warning_triangle.png" alt="" width="38" height="38" align="absmiddle"> <strong>Limitations: Platform and packaging</strong> - OS, Python and artifact limits</summary>
 
 Every item below is a boundary of this version. Where the limit cannot be fixed in code, it is written down here.
 
