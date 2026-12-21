@@ -527,7 +527,7 @@ def test_write_sealed_json_retries_windows_sharing_violation(
             raise exc
         real_replace(src, dst)
 
-    monkeypatch.setattr(state_seal_mod.os, "name", "nt")
+    monkeypatch.setattr(state_seal_mod, "_is_windows_os", lambda: True)
     monkeypatch.setattr(state_seal_mod.os, "replace", _flaky_replace)
     monkeypatch.setattr(state_seal_mod.time, "sleep", lambda _s: None)
 

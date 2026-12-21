@@ -126,19 +126,19 @@ def test_each_blocked_opcode_family_is_reported(opcode: str, tmp_path: Path) -> 
 @pytest.mark.parametrize(
     ("source", "expected"),
     [
-        ("import pickle\ndef f(b):\n    return pickle.loads(b)\n", ("pickle.loads", "high", 3)),
+        ("import pickle\ndef f(b):\n    return pickle.loads(b)\n", ("pickle.loads", "low", 3)),
         ("import pickle\ndef f(p):\n    return pickle.load(open(p, 'rb'))\n", ("pickle.load", "high", 3)),
-        ("import pickle as p\np.loads(data)\n", ("pickle.loads", "high", 2)),
-        ("from pickle import loads\nloads(data)\n", ("pickle.loads", "high", 2)),
-        ("import _pickle\n_pickle.loads(data)\n", ("_pickle.loads", "high", 2)),
-        ("import dill\ndill.load(handle)\n", ("dill.load", "high", 2)),
+        ("import pickle as p\np.loads(data)\n", ("pickle.loads", "low", 2)),
+        ("from pickle import loads\nloads(data)\n", ("pickle.loads", "low", 2)),
+        ("import _pickle\n_pickle.loads(data)\n", ("_pickle.loads", "low", 2)),
+        ("import dill\ndill.load(handle)\n", ("dill.load", "low", 2)),
         ("import joblib\njoblib.load('model.joblib')\n", ("joblib.load", "high", 2)),
-        ("import marshal\nmarshal.loads(blob)\n", ("marshal.loads", "high", 2)),
+        ("import marshal\nmarshal.loads(blob)\n", ("marshal.loads", "low", 2)),
         ("import yaml\nyaml.load(document)\n", ("yaml.load()", "high", 2)),
         ("import torch\ntorch.load('weights.pt')\n", ("torch.load()", "high", 2)),
-        ("def f(x):\n    eval(x)\n", ("eval()", "high", 2)),
-        ("def f(x):\n    exec(x)\n", ("exec()", "high", 2)),
-        ("def f(x):\n    compile(x, '<string>', 'exec')\n", ("compile()", "high", 2)),
+        ("def f(x):\n    eval(x)\n", ("eval()", "low", 2)),
+        ("def f(x):\n    exec(x)\n", ("exec()", "low", 2)),
+        ("def f(x):\n    compile(x, '<string>', 'exec')\n", ("compile()", "low", 2)),
         ("import os\nos.system('ls')\n", ("os.system()", "high", 2)),
         ("import os\nos.popen('ls')\n", ("os.popen()", "high", 2)),
         ("import subprocess\nsubprocess.run('ls', shell=True)\n", ("shell=True", "high", 2)),
@@ -162,6 +162,10 @@ def test_dangerous_api_call_sites_are_detected(
     assert finding.rel_path == "module.py"
     assert finding.line_no == line_no
     assert token in finding.detail
+    if severity == "low":
+        assert finding.confidence == "REVIEW"
+    elif token == "yaml.load()":
+        assert finding.confidence == "CONFIRMED_RISK"
 
 
 @pytest.mark.parametrize(

@@ -27,7 +27,7 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable, Sequence
+from typing import TYPE_CHECKING, Callable, Final, Sequence
 
 from tauhaulity.core.entropy import shannon_entropy
 from tauhaulity.core.fs_guard import is_safe_contained, safe_resolve_dir, safe_walk_entries
@@ -231,6 +231,9 @@ _ASSIGNMENT_RE = re.compile(
 _ASSIGNMENT_HINT_RE = re.compile(
     r"(?i)(?:api[_-]?key|secret|token|passw(?:or)?d|credential|private[_-]?key|"
     r"access[_-]?key|client[_-]?secret)"
+)
+_HONEYTOKEN_MARKER_RE: Final[re.Pattern[str]] = re.compile(
+    r"th-honeytoken-[0-9a-f]{12}", re.ASCII
 )
 
 _PLACEHOLDER_VALUES: frozenset[str] = frozenset(
@@ -463,6 +466,10 @@ def _looks_random(value: str) -> bool:
     if value.lower() in _PLACEHOLDER_VALUES:
         return False
     if "..." in value or "<" in value or value.count("/") > 6:
+        return False
+    # Exact Tauhaulity honeytoken markers (th-honeytoken-<12 hex>) are inert decoys
+    # that can occasionally exceed the 4.2-bit entropy floor by chance.
+    if _HONEYTOKEN_MARKER_RE.fullmatch(value) is not None:
         return False
     if value.startswith(("ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_")):
         return True

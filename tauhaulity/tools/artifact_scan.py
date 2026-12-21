@@ -55,9 +55,12 @@ import pickletools
 import struct
 import sys
 import tomllib
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Final, Iterable, Iterator, Mapping
+from typing import TYPE_CHECKING, Final
+
+from tauhaulity.core import taint_lite
 
 if TYPE_CHECKING:
     from tauhaulity.tools.suppress import SuppressionStore
@@ -358,6 +361,10 @@ class ArtifactFinding:
             moving that file out of the load path neutralises it without editing
             source. False for code call sites and dependency declarations, which
             must be reviewed and fixed instead of deleted.
+        confidence: Optional taint confidence tier (``CONFIRMED_RISK``, ``REVIEW``
+            or ``""`` for non-taint rules).
+        taint_trace: Optional source-to-sink lineage chain emitted by taint_lite
+            for confirmed risk findings.
     """
 
     rel_path: str
@@ -367,6 +374,8 @@ class ArtifactFinding:
     line_no: int | None = None
     symbol: str = ""
     quarantine_eligible: bool = False
+    confidence: str = ""
+    taint_trace: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -383,6 +392,9 @@ class ArtifactReport:
         detail: One line summary that always states the file and byte counts.
         suppressed: Findings dropped by the reviewed suppression store, never
             hidden: the detail line states the count and the store path.
+        stale_suppressions: Suppression records rejected due to AST hash drift,
+            expiry, or legacy hashless format.
+        stale_suppression_details: Short human-readable notes naming stale records.
     """
 
     findings: tuple[ArtifactFinding, ...]
@@ -391,6 +403,8 @@ class ArtifactReport:
     truncated: bool
     detail: str
     suppressed: int = 0
+    stale_suppressions: int = 0
+    stale_suppression_details: tuple[str, ...] = ()
 
 
 @dataclass(slots=True)
@@ -478,26 +492,76 @@ def scan_source_tree(
         for finding in sorted(state.findings, key=_finding_sort_key)
     )
     suppressed = 0
+    stale_suppressions = 0
+    stale_suppression_details: tuple[str, ...] = ()
     store_path = ""
     if suppress is not None:
         store_path = str(getattr(suppress, "path", "") or "")
-        try:
-            from tauhaulity.tools.suppress import filter_findings
-        except ImportError:
-            # A partial checkout keeps the scanner usable without the review
-            # layer; the fail-safe direction is to report every finding.
-            filter_findings = None  # type: ignore[assignment]
-        if filter_findings is not None:
-            kept, suppressed = filter_findings(ordered, suppress)
-            ordered = tuple(kept)
+        ordered, suppressed, stale_suppressions, stale_suppression_details = _apply_suppressions(
+            ordered,
+            suppress,
+        )
     return ArtifactReport(
         findings=ordered,
         files_inspected=state.files_inspected,
         bytes_inspected=state.bytes_inspected,
         truncated=state.truncated,
-        detail=_render_detail(state, budget, ordered, suppressed, store_path),
+        detail=_render_detail(
+            state,
+            budget,
+            ordered,
+            suppressed,
+            store_path,
+            stale_suppressions=stale_suppressions,
+        ),
         suppressed=suppressed,
+        stale_suppressions=stale_suppressions,
+        stale_suppression_details=stale_suppression_details,
     )
+
+
+def _format_stale_suppression(item: object) -> str:
+    """Format one StaleSuppression record into a concise single-line note."""
+
+    code = str(getattr(item, "code", "") or "STALE_SUPPRESSION")
+    reason = str(getattr(item, "reason", "") or "stale")
+    entry = getattr(item, "entry", None)
+    if entry is not None:
+        rel_path = str(getattr(entry, "rel_path", "") or "")
+        symbol = str(getattr(entry, "symbol", "") or "")
+        location = f"{rel_path}:{symbol}" if symbol else rel_path
+        if location:
+            return f"{code} ({location}): {reason}"
+    return f"{code}: {reason}"
+
+
+def _apply_suppressions(
+    ordered: tuple[ArtifactFinding, ...],
+    suppress: "SuppressionStore",
+) -> tuple[tuple[ArtifactFinding, ...], int, int, tuple[str, ...]]:
+    """Apply suppress.filter_findings_detailed when available, else filter_findings."""
+
+    try:
+        from tauhaulity.tools import suppress as suppress_module
+    except ImportError:
+        # A partial checkout keeps the scanner usable without the review
+        # layer; the fail-safe direction is to report every finding.
+        return ordered, 0, 0, ()
+    detailed_fn = getattr(suppress_module, "filter_findings_detailed", None)
+    if callable(detailed_fn):
+        active, suppressed_count, stale_items = detailed_fn(ordered, suppress)
+        stale_list = list(stale_items)
+        return (
+            tuple(active),
+            int(suppressed_count),
+            len(stale_list),
+            tuple(_format_stale_suppression(item) for item in stale_list[:16]),
+        )
+    filter_fn = getattr(suppress_module, "filter_findings", None)
+    if callable(filter_fn):
+        kept_basic, suppressed_count = filter_fn(ordered, suppress)
+        return tuple(kept_basic), int(suppressed_count), 0, ()
+    return ordered, 0, 0, ()
 
 
 def _normalize_patterns(ignored: Iterable[str]) -> tuple[str, ...]:
@@ -717,9 +781,13 @@ def _resolve(name: str, aliases: Mapping[str, str]) -> str:
 
 
 def _first_argument_is_literal(call: ast.Call) -> bool:
-    """True when the first positional argument is a string or bytes literal."""
+    """True when the first positional argument is a literal with no unpacking."""
 
     if not call.args:
+        return False
+    if any(isinstance(arg, ast.Starred) for arg in call.args):
+        return False
+    if any(item.arg is None for item in call.keywords):
         return False
     first = call.args[0]
     return isinstance(first, ast.Constant) and isinstance(first.value, (str, bytes))
@@ -736,22 +804,18 @@ def _keyword_flag(call: ast.Call, keyword: str, expected: bool) -> bool:
     return False
 
 
-def _yaml_uses_safe_loader(call: ast.Call) -> bool:
-    """True when yaml.load is given a safe loader by keyword or position."""
+def _keyword_flag_strict(call: ast.Call, keyword: str, expected: bool) -> bool:
+    """True when keyword=<expected boolean literal> and no ``**kwargs`` unpacking exists."""
 
-    loader: ast.AST | None = None
-    for item in call.keywords:
-        if item.arg == "Loader":
-            loader = item.value
-            break
-    if loader is None and len(call.args) >= 2:
-        loader = call.args[1]
-    if loader is None:
+    if any(item.arg is None for item in call.keywords):
         return False
-    name = _dotted(loader)
-    if not name:
-        return False
-    return name.rsplit(".", 1)[-1] in {"SafeLoader", "CSafeLoader"}
+    return _keyword_flag(call, keyword, expected)
+
+
+def _yaml_uses_safe_loader(call: ast.Call, aliases: Mapping[str, str]) -> bool:
+    """True when yaml.load strictly passes yaml.SafeLoader or yaml.CSafeLoader."""
+
+    return taint_lite.is_safe_yaml_loader(call, aliases)
 
 
 def _safe_archive_filter(call: ast.Call) -> bool:
@@ -759,10 +823,13 @@ def _safe_archive_filter(call: ast.Call) -> bool:
 
     The PEP 706 filter="data" and filter="tar" modes reject absolute paths,
     parent traversal and special files, which is exactly the control a safe
-    review asks for. A missing filter, filter=None or a non-literal filter
-    cannot be proven safe from the call site, so it is reported.
+    review asks for. A missing filter, filter=None, a non-literal filter or
+    **kwargs unpacking cannot be proven safe from the call site, so it is
+    reported.
     """
 
+    if any(item.arg is None for item in call.keywords):
+        return False
     for item in call.keywords:
         if item.arg != "filter":
             continue
@@ -795,9 +862,9 @@ def _classify_call(call: ast.Call, aliases: Mapping[str, str]) -> tuple[str, str
         return None
     if name in _DESERIALIZER_CALLS:
         return "high", f"{name}() deserializes a byte stream and can execute arbitrary code"
-    if name == "yaml.load" and not _yaml_uses_safe_loader(call):
+    if name == "yaml.load" and not _yaml_uses_safe_loader(call, aliases):
         return "high", "yaml.load() without SafeLoader can instantiate arbitrary Python objects"
-    if name == "torch.load" and not _keyword_flag(call, "weights_only", True):
+    if name == "torch.load" and not _keyword_flag_strict(call, "weights_only", True):
         return "high", "torch.load() without weights_only=True can execute arbitrary code"
     if name in _EVAL_CALLS and not _first_argument_is_literal(call):
         return "high", f"{name}() evaluates a non-literal expression"
@@ -1468,20 +1535,250 @@ def _merge_dependency_findings(root: Path, state: _ScanState) -> None:
         )
 
 
+def _is_taint_gated_name(name: str) -> bool:
+    """True when a resolved callee spelling belongs to taint_lite's sink set."""
+
+    if not name:
+        return False
+    return (
+        name in _DESERIALIZER_CALLS
+        or name in _SHELL_CALLS
+        or name in _IMPLICIT_SHELL_CALLS
+        or name in _EVAL_CALLS
+        or name in _COMPILE_CALLS
+        or name in _OS_SHELL_CALLS
+        or name.startswith("os.exec")
+        or name in {"yaml.load", "torch.load"}
+    )
+
+
+def _is_taint_gated_call(call: ast.Call, aliases: Mapping[str, str]) -> bool:
+    """True when a classified dangerous_api call belongs to taint_lite's sink set."""
+
+    attribute = call.func.attr if isinstance(call.func, ast.Attribute) else ""
+    if attribute in {"extractall", "unpack_archive", "extract"}:
+        return False
+    name = _resolve(_dotted(call.func), aliases)
+    return _is_taint_gated_name(name)
+
+
+def _has_sink_alias_assignment(tree: ast.AST, aliases: Mapping[str, str]) -> bool:
+    """Quick AST check for assignments binding a sink callable or ``getattr(__builtins__, ...)``."""
+
+    for node in ast.walk(tree):
+        value: ast.AST | None = None
+        if isinstance(node, ast.Assign):
+            value = node.value
+        elif isinstance(node, ast.AnnAssign):
+            value = node.value
+        elif isinstance(node, ast.NamedExpr):
+            value = node.value
+        if value is None:
+            continue
+        resolved = _resolve(_dotted(value), aliases)
+        if _is_taint_gated_name(resolved):
+            return True
+        if isinstance(value, ast.Call):
+            if taint_lite.resolve_direct_sink_call(
+                ast.Call(func=value, args=[], keywords=[]), aliases
+            ):
+                return True
+        elif isinstance(value, ast.Subscript):
+            if taint_lite.resolve_direct_sink_call(
+                ast.Call(func=value, args=[], keywords=[]), aliases
+            ):
+                return True
+    return False
+
+
+def _describe_resolved_sink(resolved_name: str, *, via_alias: bool = False) -> str:
+    """Render concise dangerous_api detail text for an aliased or getattr-resolved sink."""
+
+    suffix = " (via alias)" if via_alias else ""
+    if resolved_name in _EVAL_CALLS:
+        return f"{resolved_name}(){suffix} evaluates a non-literal expression"
+    if resolved_name in _COMPILE_CALLS:
+        return f"{resolved_name}(){suffix} compiles a non-literal string at runtime"
+    if resolved_name in _OS_SHELL_CALLS or resolved_name.startswith("os.exec"):
+        return f"{resolved_name}(){suffix} runs a command through the system shell"
+    if resolved_name in _IMPLICIT_SHELL_CALLS:
+        return f"{resolved_name}(){suffix} always runs a command through the system shell"
+    if resolved_name in _DESERIALIZER_CALLS:
+        return f"{resolved_name}(){suffix} deserializes a byte stream and can execute arbitrary code"
+    if resolved_name == "yaml.load":
+        return f"{resolved_name}(){suffix} without SafeLoader can instantiate arbitrary Python objects"
+    if resolved_name == "torch.load":
+        return f"{resolved_name}(){suffix} without weights_only=True can execute arbitrary code"
+    return f"{resolved_name}(){suffix} invokes a dangerous API"
+
+
 def _emit_call_findings(
     rel: str,
+    tree: ast.AST,
     calls: Iterable[tuple[ast.Call, str]],
     aliases: Mapping[str, str],
     state: _ScanState,
     per_file: list[int],
 ) -> None:
-    """Classify and record the generic dangerous_api call rules."""
+    """Classify and record dangerous_api findings with intra-procedural taint gating.
 
-    for node, symbol in calls:
+    Evaluates taint_lite on every ``_SUBPROCESS_SHELL_CALLS`` site (even without
+    literal ``shell=True``), on direct ``getattr(__builtins__, ...)`` calls, and
+    on local callable aliases so indirect shell execution, tainted argv/environ
+    commands, and aliased ``eval``/``exec``/``compile`` calls are never dropped.
+    """
+
+    call_list = list(calls)
+    if not call_list:
+        return
+    evaluated: list[tuple[ast.Call, str, tuple[str, str] | None, bool, str]] = []
+    need_taint = False
+    has_name_call = False
+    for node, symbol in call_list:
         classified = _classify_call(node, aliases)
-        if classified is None:
+        direct_name = _resolve(_dotted(node.func), aliases)
+        taint_gated = classified is not None and _is_taint_gated_call(node, aliases)
+        is_subprocess = direct_name in _SUBPROCESS_SHELL_CALLS
+        builtin_sink = taint_lite.resolve_direct_sink_call(node, aliases)
+        if isinstance(node.func, ast.Name) and not direct_name.startswith("__"):
+            has_name_call = True
+        if taint_gated or is_subprocess or builtin_sink:
+            need_taint = True
+        evaluated.append((node, symbol, classified, taint_gated, builtin_sink))
+    if not need_taint and has_name_call and _has_sink_alias_assignment(tree, aliases):
+        need_taint = True
+    taint_map = taint_lite.analyze_tree(tree, aliases=aliases) if need_taint else None
+    for node, symbol, classified, taint_gated, builtin_sink in evaluated:
+        confidence = ""
+        taint_trace = ""
+        if classified is not None:
+            severity, detail = classified
+            if taint_gated and taint_map is not None:
+                verdict = taint_lite.classify_sink_call(
+                    node,
+                    aliases,
+                    taint_map,
+                    enclosing_func=symbol,
+                )
+                if verdict.confidence == taint_lite.CONFIDENCE_SAFE:
+                    continue
+                confidence = verdict.confidence
+                if verdict.confidence == taint_lite.CONFIDENCE_REVIEW:
+                    severity = "low"
+                    detail = f"{detail} [REVIEW: {verdict.reason}]"
+                else:
+                    severity = "high"
+                    taint_trace = verdict.trace
+                    suffix = verdict.trace if verdict.trace else verdict.reason
+                    detail = f"{detail} [CONFIRMED_RISK: {suffix}]"
+            _add_finding(
+                state,
+                ArtifactFinding(
+                    rel_path=rel,
+                    kind="dangerous_api",
+                    severity=severity,
+                    detail=detail,
+                    line_no=int(node.lineno),
+                    symbol=symbol,
+                    confidence=confidence,
+                    taint_trace=taint_trace,
+                ),
+                per_file,
+            )
             continue
-        severity, detail = classified
+
+        if taint_map is None:
+            continue
+        direct_name = _resolve(_dotted(node.func), aliases)
+        resolved_name = (
+            builtin_sink
+            or (
+                direct_name
+                if direct_name in _SUBPROCESS_SHELL_CALLS
+                else taint_lite.resolve_sink_name(node, aliases, taint_map, enclosing_func=symbol)
+            )
+        )
+        if not resolved_name or not _is_taint_gated_name(resolved_name):
+            continue
+
+        if resolved_name in _SUBPROCESS_SHELL_CALLS:
+            verdict = taint_lite.classify_sink_call(
+                node,
+                aliases,
+                taint_map,
+                enclosing_func=symbol,
+            )
+            non_literal_shell = taint_lite.has_non_literal_shell_or_kwargs(
+                node,
+                aliases,
+                taint_map,
+                enclosing_func=symbol,
+            )
+            if verdict.confidence == taint_lite.CONFIDENCE_CONFIRMED:
+                taint_trace = verdict.trace
+                suffix = verdict.trace if verdict.trace else verdict.reason
+                if non_literal_shell and "shell" in verdict.reason.lower():
+                    detail = (
+                        f"{resolved_name}(shell=...) runs a command through the system shell "
+                        f"[CONFIRMED_RISK: {suffix}]"
+                    )
+                else:
+                    detail = (
+                        f"{resolved_name}() executes a tainted command "
+                        f"[CONFIRMED_RISK: {suffix}]"
+                    )
+                severity = "high"
+                confidence = taint_lite.CONFIDENCE_CONFIRMED
+            elif non_literal_shell:
+                detail = (
+                    f"{resolved_name}() uses non-literal shell= or **kwargs "
+                    f"[REVIEW: {verdict.reason}]"
+                )
+                severity = "low"
+                confidence = taint_lite.CONFIDENCE_REVIEW
+            else:
+                # Keep shell=False (literal/absent, no **kwargs) quiet unless tainted.
+                continue
+            _add_finding(
+                state,
+                ArtifactFinding(
+                    rel_path=rel,
+                    kind="dangerous_api",
+                    severity=severity,
+                    detail=detail,
+                    line_no=int(node.lineno),
+                    symbol=symbol,
+                    confidence=confidence,
+                    taint_trace=taint_trace,
+                ),
+                per_file,
+            )
+            continue
+
+        # Avoid re-flagging direct safe variants already rejected by _classify_call
+        # (such as eval("1 + 1") or yaml.load(text, Loader=yaml.SafeLoader)).
+        if direct_name == resolved_name and not builtin_sink:
+            continue
+        verdict = taint_lite.classify_sink_call(
+            node,
+            aliases,
+            taint_map,
+            enclosing_func=symbol,
+        )
+        if verdict.confidence == taint_lite.CONFIDENCE_SAFE:
+            continue
+        via_alias = not builtin_sink and direct_name != resolved_name
+        base_detail = _describe_resolved_sink(resolved_name, via_alias=via_alias)
+        if verdict.confidence == taint_lite.CONFIDENCE_REVIEW:
+            severity = "low"
+            confidence = taint_lite.CONFIDENCE_REVIEW
+            detail = f"{base_detail} [REVIEW: {verdict.reason}]"
+        else:
+            severity = "high"
+            confidence = taint_lite.CONFIDENCE_CONFIRMED
+            taint_trace = verdict.trace
+            suffix = verdict.trace if verdict.trace else verdict.reason
+            detail = f"{base_detail} [CONFIRMED_RISK: {suffix}]"
         _add_finding(
             state,
             ArtifactFinding(
@@ -1491,6 +1788,8 @@ def _emit_call_findings(
                 detail=detail,
                 line_no=int(node.lineno),
                 symbol=symbol,
+                confidence=confidence,
+                taint_trace=taint_trace,
             ),
             per_file,
         )
@@ -1537,10 +1836,10 @@ def _inspect_source(data: bytes, rel: str, state: _ScanState) -> None:
                 _collect_import_aliases(node, aliases)
             elif isinstance(node, ast.Call):
                 calls.append((node, ".".join(names)))
-        _emit_call_findings(rel, calls, aliases, state, per_file)
+        _emit_call_findings(rel, tree, calls, aliases, state, per_file)
         return
     index, aliases = _build_index(tree)
-    _emit_call_findings(rel, index.calls, aliases, state, per_file)
+    _emit_call_findings(rel, tree, index.calls, aliases, state, per_file)
     if want_env:
         for finding in _env_harvesting_findings(rel, index, aliases):
             _add_finding(state, finding, per_file)
@@ -1770,6 +2069,8 @@ def _render_detail(
     findings: tuple[ArtifactFinding, ...],
     suppressed: int = 0,
     store_path: str = "",
+    *,
+    stale_suppressions: int = 0,
 ) -> str:
     """Compose the single line summary that the pillar puts in the dossier."""
 
@@ -1795,6 +2096,10 @@ def _render_detail(
     if suppressed:
         location = store_path or "the suppression store"
         parts.append(f"{suppressed} finding(s) suppressed by review (see {location})")
+    if stale_suppressions:
+        parts.append(
+            f"{stale_suppressions} STALE_SUPPRESSION entry(ies) require re-review"
+        )
     if state.dependency_note:
         parts.append(state.dependency_note)
     if state.truncated:
