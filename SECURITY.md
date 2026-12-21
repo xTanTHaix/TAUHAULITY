@@ -4,11 +4,13 @@
 
 Only the active maintenance lines receive security patches and dependency advisory updates:
 
-| Version Line | Security Support | Notes |
+| Version Line | Security Support | Support Duration & EOL Policy |
 |---|---|---|
-| `0.6.x` (`0.6.0a1`+) | Active | Current hardening and pre-release line |
-| `0.5.x` | Security fixes only | Bridge and MCP baseline |
-| `< 0.5.0` | Unsupported | Upgrade to `0.6.x` |
+| `0.6.x` (`0.6.5`+) | Active | Full security and bug fixes while `0.6.x` is the latest minor line. |
+| `0.5.x` | Security fixes only | Critical/High security fixes for **90 days** after the `0.6.0` GA release (`2026-12-10`), reaching **EOL on `2027-03-10`**. |
+| `< 0.5.0` | Unsupported (EOL) | Reached End-of-Life upon release of `0.6.0`; no further security patches. Upgrade to `0.6.x`. |
+
+*Release Support Lifecycle:* Each latest minor line (`0.X.y`) receives active maintenance until `0.(X+1).0` GA ships. The immediately preceding minor line transitions to Critical/High security-only maintenance for 90 calendar days, after which it reaches EOL and receives no further updates. EOL announcements are recorded in `CHANGELOG.md` and GitHub Releases.
 
 ## Reporting a Vulnerability
 
@@ -31,16 +33,30 @@ When reporting, include:
 
 ## Verifying Official Release Artifacts
 
-Official release wheels and single-file zipapps built by GitHub Actions carry cryptographic **SLSA Build Provenance** attestations anchored in the Sigstore public transparency log in addition to SHA-256 checksums:
+Official release wheels (`py3-none-any`, `win_amd64`, `manylinux_2_35_x86_64`), the single-file zipapp, CycloneDX 1.5 SBOM, and checksum manifests are built in GitHub Actions and published exclusively on [GitHub Releases](https://github.com/xTanTHaix/TAUHAULITY/releases) (never committed to git). Every release carries cryptographic **SLSA Build Provenance** attestations anchored in the Sigstore public transparency log:
 
 ```console
-# Verify SHA-256 digest
-sha256sum -c dist/SHA256SUMS
+# Download release assets for v0.6.5, then verify SHA-256 digests
+sha256sum -c SHA256SUMS
+sha256sum -c SHA256SUMS.wheels
 
 # Verify SLSA Build Provenance via GitHub CLI (Sigstore)
-gh attestation verify dist/tauhaulity-0.6.0a1-py3-none-any.whl --repo xTanTHaix/TAUHAULITY
-gh attestation verify dist/tauhaulity.pyz --repo xTanTHaix/TAUHAULITY
+gh attestation verify tauhaulity-0.6.5-py3-none-any.whl --repo xTanTHaix/TAUHAULITY
+gh attestation verify tauhaulity-0.6.5-py3-none-win_amd64.whl --repo xTanTHaix/TAUHAULITY
+gh attestation verify tauhaulity-0.6.5-py3-none-manylinux_2_35_x86_64.whl --repo xTanTHaix/TAUHAULITY
+gh attestation verify tauhaulity.pyz --repo xTanTHaix/TAUHAULITY
 ```
+
+## Secrets and Credentials Management Policy
+
+1. **Zero Committed Secrets:** Credentials, API keys, private signing keys, and `.env` files MUST NEVER be committed to git or embedded in CI logs, issues, or PRs. Enforcement runs via `gitleaks`, `trivy`, and TAUHAULITY's own credential sentinel (`tauhaulity hook install`).
+2. **Keyless CI Releases & Least Privilege:** Release attestations and platform-wheel publishing use short-lived GitHub Actions **OIDC** tokens (`id-token: write`, `attestations: write`) rather than long-lived personal release signing secrets. All PR jobs run with `contents: read` and `persist-credentials: false`.
+3. **Personal Signing Keys:** Maintainers sign release Git tags (`git tag -s`) using hardware-backed or Ed25519 SSH signing keys registered as GitHub Signing Keys (never stored in the repository; private keys remain exclusively on the maintainer's workstation).
+4. **Rotation & Exposure SLA:** Any credential suspected of exposure MUST be revoked and rotated within **24 hours**, followed by a history audit (`tauhaulity audit`) and a security advisory if release integrity or downstream users could be impacted.
+
+## Vulnerability Exploitability eXchange (VEX)
+
+Machine-readable exploitability status for released builds is published as CycloneDX 1.5 VEX in [docs/vex.cdx.json](docs/vex.cdx.json). Because `tauhaulity` and `rust_silicon_shield` carry zero third-party runtime dependencies, any future upstream or toolchain advisory evaluated as non-exploitable is recorded in `docs/vex.cdx.json` with an explicit justification and linked CI scan evidence.
 
 ## Security Guarantees & Honest Boundaries
 

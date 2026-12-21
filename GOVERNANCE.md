@@ -58,6 +58,23 @@ the zero-dependency and fail-closed security invariants, and constructive
 adherence to `CODE_OF_CONDUCT.md` may be invited by the Lead Maintainer to join
 as a Repository Collaborator.
 
+### Pre-Grant Collaborator Security Review Checklist
+
+Before granting `Write` or `Admin` permissions to any new collaborator, the
+Lead Maintainer MUST complete and verify:
+
+1. **Identity & MFA Verification:** Confirm the candidate's GitHub account has
+   multi-factor authentication (2FA) enabled and a verifiable public commit/PR
+   history.
+2. **Track Record & DCO Compliance:** Review at least three prior merged
+   contributions for adherence to zero-dependency rules, DCO 1.1
+   (`Signed-off-by`), and fail-closed security testing.
+3. **Least-Privilege Scoping:** Grant only the minimum repository permission
+   required (`Triage` before `Write`; `Admin` reserved for continuity owners)
+   and record the member in Section 2 (`Roles and Responsibilities`) via PR.
+4. **Periodic Access Review:** Re-audit collaborator permissions every 180 days
+   and revoke inactive or elevated access immediately when a role ends.
+
 ## 5. Related Documents
 
 - [CONTRIBUTING.md](CONTRIBUTING.md) -- Contribution standards, DCO, and mandatory testing policy.

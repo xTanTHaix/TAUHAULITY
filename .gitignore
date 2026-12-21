@@ -1,9 +1,9 @@
 # Tauhaulity ignore rules.
 #
-# The release artifacts in dist/ are deliberately NOT ignored: the wheel and the
-# zipapp are shipped so a user can run or install the tool without a build step.
-# Everything below is either reproducible build output, per-machine runtime state,
-# or an editor and operating system artifact.
+# Release artifacts in dist/ are built reproducibly in CI and published on
+# GitHub Releases with Sigstore SLSA Build Provenance attestations rather than
+# committed to version control. Everything below is either reproducible build
+# output, per-machine runtime state, or an editor and operating system artifact.
 
 # --------------------------------------------------------------- Python
 __pycache__/
@@ -31,8 +31,7 @@ rust_silicon_shield/target/
 .tooling/
 .toolchains/
 toolchains/
-dist/*.tmp
-dist/*.tmp.*
+dist/
 
 # ------------------------------------------------------------- virtual envs
 .venv/

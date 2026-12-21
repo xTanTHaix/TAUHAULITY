@@ -1,6 +1,6 @@
 # Contributing to TAUHAULITY
 
-Thank you for helping strengthen `TAUHAULITY`. All contributions are welcome via GitHub Issues and Pull Requests under the repository's **MIT** license (`LICENSE`).
+Thank you for helping strengthen `TAUHAULITY`. All contributions are welcome via GitHub Issues and Pull Requests under the repository's **MIT** license (`LICENSES/MIT.txt`; `rust_silicon_shield/` is dual-licensed `Apache-2.0 OR MIT` via `LICENSES/Apache-2.0.txt` and `REUSE.toml`).
 
 ## Requirements for Acceptable Contributions
 
@@ -31,6 +31,18 @@ python -m pytest
 python scripts/build_release.py
 python scripts/make_demo.py --check
 ```
+
+## Dependency Selection, Acquisition, and Tracking Policy
+
+1. **Runtime Dependencies (Zero-Dependency Invariant):**
+   - `tauhaulity` (`pyproject.toml` `dependencies = []`) and `rust_silicon_shield` (empty `[dependencies]` in `Cargo.toml`) accept **no third-party runtime dependencies**. Any proposal to add a runtime dependency requires an explicit architectural RFC and maintainer approval in a public Issue/PR.
+2. **CI and Tooling Dependencies (Hash-Pinned):**
+   - Every development, lint, test, and compliance tool installed in GitHub Actions is declared in a dedicated `.github/requirements-*.txt` file with exact version pins and verified PyPI SHA-256 digests (`pip install --require-hashes`).
+   - Every GitHub Action is pinned to a full 40-character commit SHA.
+3. **Automated Tracking & Acquisition:**
+   - **Dependabot** tracks updates to pinned GitHub Actions and requirements files (grouped version parity is required for multi-action suites such as `github/codeql-action`).
+   - **OSV Scanner** (`.github/workflows/osv.yml`), **Trivy** (`.github/workflows/security.yml`), and **`cargo audit`** scan continuously on push, PR, and schedule.
+   - **CycloneDX 1.5 SBOM** (`sbom.cdx.json`) is generated deterministically by `scripts/generate_sbom.py`, attached to every GitHub Release, and attested via `actions/attest-sbom`.
 
 ## Developer Certificate of Origin (DCO)
 
