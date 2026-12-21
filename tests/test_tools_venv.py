@@ -458,3 +458,29 @@ def test_inspect_venv_handles_five_thousand_files(tmp_path: Path) -> None:
     assert report.record_checked == venv_radar.MAX_RECORD_FILES
     assert report.record_mismatches == 0
     assert elapsed < 3.0
+
+
+def test_record_verification_hashes_large_files_above_chunk_boundary(tmp_path: Path) -> None:
+    """Files larger than the 1 MiB streaming chunk must hash cleanly without TypeError."""
+
+    root = tmp_path / "project"
+    _venv, site = _environment(root)
+    large_size = (1024 * 1024) + 4096
+    payload = (b"TAUHAULITY_CHUNK_BOUNDARY_" * 45000)[:large_size]
+    artifact = site / "native_blob.bin"
+    artifact.write_bytes(payload)
+    _record(site, [("native_blob.bin", "sha256=" + _digest(payload))], dist="largepkg", version="1.0")
+
+    clean_report = inspect_venv(root)
+    assert clean_report.record_checked == 1
+    assert clean_report.record_mismatches == 0
+    assert clean_report.status == "CLEAN"
+
+    # Flip one byte beyond the first _HASH_CHUNK boundary and verify tamper detection.
+    tampered = bytearray(payload)
+    tampered[-1] ^= 0xFF
+    artifact.write_bytes(bytes(tampered))
+    tampered_report = inspect_venv(root)
+    assert tampered_report.record_checked == 1
+    assert tampered_report.record_mismatches == 1
+    assert tampered_report.status == "TAMPERED"
