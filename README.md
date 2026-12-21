@@ -14,7 +14,7 @@
 
 <p align="center"><a href="https://osv.dev"><img alt="OSV" src="https://img.shields.io/badge/dependency%20advisories-OSV-4285F4?style=flat-square&logo=google&logoColor=white"></a> <a href="https://github.com/ossf/malicious-packages"><img alt="OpenSSF malicious packages" src="https://img.shields.io/badge/threat%20feed-OpenSSF%20malicious--packages-2ea44f?style=flat-square&logo=openssf&logoColor=white"></a> <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog"><img alt="CISA KEV" src="https://img.shields.io/badge/threat%20intel-CISA%20KEV%202026.11.06-1f6feb?style=flat-square"></a> <a href="#how-much-protection-does-this-actually-give"><img alt="Measured detection and prevention" src="https://img.shields.io/badge/measured-26%20attack%20scenarios-ffd166?style=flat-square"></a> <img alt="Offline" src="https://img.shields.io/badge/network-optional%20by%20design-2ea44f?style=flat-square"> <img alt="Telemetry" src="https://img.shields.io/badge/telemetry-none-2ea44f?style=flat-square"> <img alt="MITRE ATT&CK" src="https://img.shields.io/badge/framework-MITRE%20ATT%26CK%20%2B%20OWASP%20Top%2010-8b949e?style=flat-square"></p>
 
-<p align="center"><a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/ci.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/codeql.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/osv.yml"><img alt="OSV Scanner" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/osv.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/security.yml"><img alt="Security lint" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/security.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/cflite.yml"><img alt="ClusterFuzzLite" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/cflite.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/sanitizers.yml"><img alt="Rust Sanitizers" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/sanitizers.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/scorecard.yml"><img alt="OpenSSF Scorecard Workflow" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/scorecard.yml/badge.svg?branch=main"></a> <a href="https://www.bestpractices.dev/projects/17882"><img alt="OpenSSF Best Practices" src="https://www.bestpractices.dev/projects/17882/badge"></a> <a href="https://scorecard.dev/viewer/?uri=github.com/xTanTHaix/TAUHAULITY"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/xTanTHaix/TAUHAULITY/badge?style=flat-square"></a> <a href="SECURITY.md"><img alt="Security Policy" src="https://img.shields.io/badge/SECURITY.md-PVDP%20Enabled-2ea44f?style=flat-square"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/attestations"><img alt="SLSA Provenance" src="https://img.shields.io/badge/provenance-SLSA%20%2B%20SBOM-1f6feb?style=flat-square"></a> <a href="https://coderabbit.ai"><img alt="CodeRabbit Pull Request Reviews" src="https://img.shields.io/badge/CodeRabbit-PR%20Reviews-FF570A?style=flat-square"></a></p>
+<p align="center"><a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/ci.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/codeql.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/osv.yml"><img alt="OSV Scanner" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/osv.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/security.yml"><img alt="Security lint" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/security.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/cflite.yml"><img alt="ClusterFuzzLite" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/cflite.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/sanitizers.yml"><img alt="Rust Sanitizers" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/sanitizers.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/scorecard.yml"><img alt="OpenSSF Scorecard Workflow" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/scorecard.yml/badge.svg?branch=main"></a> <a href="https://www.bestpractices.dev/projects/17882"><img alt="OpenSSF Best Practices" src="https://www.bestpractices.dev/projects/17882/badge"></a> <a href="https://scorecard.dev/viewer/?uri=github.com/xTanTHaix/TAUHAULITY"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/xTanTHaix/TAUHAULITY/badge?style=flat-square"></a> <a href="https://api.reuse.software/info/github.com/xTanTHaix/TAUHAULITY"><img alt="REUSE status" src="https://api.reuse.software/badge/github.com/xTanTHaix/TAUHAULITY"></a> <a href="SECURITY.md"><img alt="Security Policy" src="https://img.shields.io/badge/SECURITY.md-PVDP%20Enabled-2ea44f?style=flat-square"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/attestations"><img alt="SLSA Provenance" src="https://img.shields.io/badge/provenance-SLSA%20%2B%20SBOM-1f6feb?style=flat-square"></a> <a href="https://coderabbit.ai"><img alt="CodeRabbit Pull Request Reviews" src="https://img.shields.io/badge/CodeRabbit-PR%20Reviews-FF570A?style=flat-square"></a></p>
 
 <p align="center">
   <sub>Zero third-party runtime dependencies · English-only output · Windows Native + WSL2 Ubuntu/Debian · CPython 3.12 to 3.15 including the free-threaded builds · optional Rust silicon core with a transparent ctypes / pure-Python fallback</sub>
@@ -65,21 +65,23 @@
 <a id="start-in-60-seconds"></a>
 ## ⚡ Start in 60 seconds
 
-### Route A: single file, no install (shipped in this repository)
+### Route A: single file, no install (download from GitHub Releases or build locally)
 
 ```console
-python dist/tauhaulity.pyz setup .
-python dist/tauhaulity.pyz
+# Download tauhaulity.pyz from https://github.com/xTanTHaix/TAUHAULITY/releases/latest
+# and run it from its download location (or build locally into dist/ via: python scripts/build_release.py)
+python tauhaulity.pyz setup .
+python tauhaulity.pyz
 ```
 
-The zipapp is a single ~704 KB self-sealed file built from this package; it runs on any CPython 3.12+ without a virtual environment, a package manager or network access.
+The zipapp is a single ~704 KB self-sealed file built reproducibly from source; it runs on any CPython 3.12+ without a virtual environment, a package manager or network access.
 
-### Route B: install the built wheel
+### Route B: install the wheel (from GitHub Releases or local build)
 
-The repository ships its bit-for-bit reproducible release artifacts in `dist/`, built without a build backend so a release needs nothing but a CPython interpreter:
+Release artifacts are built reproducibly in CI and published on [GitHub Releases](https://github.com/xTanTHaix/TAUHAULITY/releases/latest) (not committed to git; `dist/` is gitignored). To build locally without a build backend:
 
 ```console
-python scripts/build_release.py              # rebuilds wheel + zipapp + sbom.cdx.json + SHA256SUMS
+python scripts/build_release.py              # rebuilds wheel + zipapp + sbom.cdx.json + SHA256SUMS into dist/
 python -m pip install dist/tauhaulity-0.6.5-py3-none-any.whl
 tauhaulity setup .
 tauhaulity
@@ -1068,7 +1070,7 @@ Every item below is a boundary of this version. Where the limit cannot be fixed 
 
 | Limit | Detail |
 |---|---|
-| Native binaries in git | The source checkout carries pure-Python `py3-none-any.whl` and `tauhaulity.pyz`. Prebuilt native platform wheels (`win_amd64`, verified-glibc `manylinux_2_X_x86_64`) are built, smoke-tested with no Rust toolchain, attested, and attached by `release-wheels.yml` on version tags |
+| Release artifacts in git | Built `.whl`, `.pyz`, and native DLL/SO artifacts are **not** committed to git (`dist/` is gitignored). All artifacts (`py3-none-any`, `win_amd64`, and verified-glibc `manylinux_2_X_x86_64` wheels, `tauhaulity.pyz`, `sbom.cdx.json`, checksums, and Sigstore SLSA Build Provenance bundles) are built reproducibly in CI and attached exclusively to GitHub Releases |
 | Windows process attribution | The standard library cannot enumerate which process holds a file handle, so `watch --freeze` on Windows reports **why** it cannot act instead of guessing a PID |
 | Python 3.12 minimum | The interpreter guard uses PEP-578 and PEP-669; on 3.11 the CLI imports but `doctor` refuses by design rather than running with a weaker guarantee |
 | Free-threaded builds | Verified via `tests/test_nogil_stress.py` across `3.13.18t`, `3.14.10t`, and `3.15.2t` (`GIL_ENABLED=False` on WSL2 Ubuntu) plus Windows `3.12.10` (`7/7` pass each, `0` races, `0` torn reads, `0` timeouts after fixing `BUG-PY-058`). Sustained multi-socket production loads beyond the harness remain unmeasured |
@@ -1144,7 +1146,7 @@ Every item below is a boundary of this version. Where the limit cannot be fixed 
 | Test suite | 43,812 lines across 105 files (97 `test_` modules, plus conftest, matrix runner, and corpora) |
 | Generator and hook scripts | 5,714 lines across 11 files (demo assets, security assessment, threat-feed check, false-positive probe, hook dispatcher, release and SBOM builders) |
 | Generated assets | 4 generated files in `docs/` (the session SVG, the scorecard and architecture diagrams and the demo source transcript), rewritten by one command; the hero illustration, circuit specs and cached threat-feed sample are checked in as-is |
-| Repository | `dist/` (0.6.5 wheel, zipapp, sbom.cdx.json, SHA256SUMS) and `docs/` are bit-for-bit reproducible |
+| Release artifacts | `dist/` is gitignored; `py3-none-any`, `win_amd64`, and `manylinux_2_35_x86_64` wheels, `tauhaulity.pyz`, and `sbom.cdx.json` are built bit-for-bit reproducibly in CI and published on GitHub Releases |
 | Rust crate | 11,160 lines across 20 `.rs` files, zero external crates |
 | Self-guard coverage | 122 `CRITICAL_SYMBOLS` and 26 `CRITICAL_BINDINGS` verified against freshly compiled source |
 
@@ -1505,5 +1507,5 @@ If you find this project useful, feel free to buy me a coffee or support the dev
 
 ## 📜 License
 
-Declared in `pyproject.toml` as **MIT** (and `rust_silicon_shield/Cargo.toml` as **Apache-2.0 OR MIT**). Full verbatim license texts live in `LICENSES/MIT.txt` and `LICENSES/Apache-2.0.txt`, mapped across all repository files via FSFE REUSE 3.3 `REUSE.toml` and enforced by the blocking `reuse` CI job (`326/326` files compliant). No third-party code is vendored: the Python package is standard library only, and the Rust crate has zero external crates.
+Declared in `pyproject.toml` as **MIT** (and `rust_silicon_shield/Cargo.toml` as **Apache-2.0 OR MIT**). Full verbatim license texts live in `LICENSES/MIT.txt` and `LICENSES/Apache-2.0.txt`, mapped across all repository files via FSFE REUSE 3.3 `REUSE.toml`, verified by the blocking `reuse` CI job, and registered compliant at [api.reuse.software](https://api.reuse.software/info/github.com/xTanTHaix/TAUHAULITY). No third-party code is vendored: the Python package is standard library only, and the Rust crate has zero external crates.
 
