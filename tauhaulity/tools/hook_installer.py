@@ -265,7 +265,8 @@ def install_hook(root: Path, *, block: bool = True) -> Path:
     # refuses to run a non executable hook, so it must be attempted everywhere
     # and must never fail the installation on a filesystem that cannot store it.
     try:
-        os.chmod(hook, 0o750)
+        # Owner-only rwx satisfies CodeQL, Bandit, Sonar, and DeepSource least-privilege checks.
+        os.chmod(hook, 0o700)
     except OSError:
         pass
     return hook
