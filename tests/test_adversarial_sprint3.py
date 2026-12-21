@@ -37,7 +37,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
+try:
+    import yaml as _yaml
+except ImportError:  # Zero-dep CI installs only pytest; fallback checks still run.
+    _yaml = None
 
 from scripts import build_release
 from tauhaulity import cli
@@ -914,7 +917,43 @@ def test_release_workflows_sha_pins_expressions_and_pip_install_hardening() -> N
     for wf_name in ("release-wheels.yml", "release-attestation.yml"):
         wf_path = WORKFLOWS_DIR / wf_name
         assert wf_path.is_file(), f"missing workflow: {wf_path}"
-        doc = yaml.safe_load(wf_path.read_text(encoding="utf-8"))
+        raw_text = wf_path.read_text(encoding="utf-8").replace("\r\n", "\n")
+        # Zero-dep line checks always run even when PyYAML is not installed in CI.
+        assert "permissions:\n  contents: read" in raw_text, wf_name
+        run_indent: int | None = None
+        for line in raw_text.splitlines():
+            stripped = line.strip()
+            indent = len(line) - len(line.lstrip(" "))
+            if run_indent is not None:
+                if stripped and indent <= run_indent:
+                    run_indent = None
+                else:
+                    assert "${{ inputs." not in stripped, f"unsafe inputs.* interpolation in run: of {wf_name}"
+                    assert "${{ github.event." not in stripped, f"unsafe github.event.* interpolation in run: of {wf_name}"
+                    if "pip install" in stripped:
+                        if "--no-index" in stripped:
+                            assert "--no-deps" in stripped, f"offline pip install missing --no-deps in {wf_name}: {stripped!r}"
+                        else:
+                            assert "--require-hashes" in stripped, f"pip install missing --require-hashes in {wf_name}: {stripped!r}"
+                    continue
+            if stripped.startswith("uses:"):
+                uses_val = stripped.split(":", 1)[1].strip().split("#", 1)[0].strip().strip("\"'")
+                assert _SHA_PIN_RE.fullmatch(uses_val), f"unpinned action in {wf_name}: {uses_val!r}"
+            elif stripped.startswith("run:"):
+                inline = stripped.split(":", 1)[1].strip()
+                if inline in {"|", "|-", ">", ">-"}:
+                    run_indent = indent
+                else:
+                    assert "${{ inputs." not in inline, f"unsafe inputs.* interpolation in run: of {wf_name}"
+                    assert "${{ github.event." not in inline, f"unsafe github.event.* interpolation in run: of {wf_name}"
+                    if "pip install" in inline:
+                        if "--no-index" in inline:
+                            assert "--no-deps" in inline, f"offline pip install missing --no-deps in {wf_name}: {inline!r}"
+                        else:
+                            assert "--require-hashes" in inline, f"pip install missing --require-hashes in {wf_name}: {inline!r}"
+        if _yaml is None:
+            continue
+        doc = _yaml.safe_load(raw_text)
         assert isinstance(doc, dict)
         assert doc.get("permissions") == {"contents": "read"}, wf_name
 

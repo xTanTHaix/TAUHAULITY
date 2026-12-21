@@ -26,7 +26,10 @@ import zipfile
 from pathlib import Path
 
 import pytest
-import yaml
+try:
+    import yaml as _yaml
+except ImportError:  # Zero-dep CI installs only pytest; fallback checks still run.
+    _yaml = None
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILDER = ROOT / "scripts" / "build_release.py"
@@ -630,7 +633,37 @@ def test_release_workflows_sha_pinned_and_least_privilege() -> None:
     for wf_name in ("release-wheels.yml", "release-attestation.yml"):
         wf_path = WORKFLOWS_DIR / wf_name
         assert wf_path.is_file(), f"missing workflow: {wf_path}"
-        doc = yaml.safe_load(wf_path.read_text(encoding="utf-8"))
+        raw_text = wf_path.read_text(encoding="utf-8").replace("\r\n", "\n")
+        # Zero-dep line checks always run even when PyYAML is not installed in CI.
+        assert "permissions:\n  contents: read" in raw_text, wf_name
+        run_indent: int | None = None
+        for line in raw_text.splitlines():
+            stripped = line.strip()
+            indent = len(line) - len(line.lstrip(" "))
+            if run_indent is not None:
+                if stripped and indent <= run_indent:
+                    run_indent = None
+                else:
+                    assert "${{ inputs." not in stripped, f"unsafe input interpolation in run: of {wf_name}"
+                    assert "${{ github.event." not in stripped, f"unsafe event interpolation in run: of {wf_name}"
+                    if "pip install" in stripped and "--no-index" not in stripped:
+                        assert "--require-hashes" in stripped, f"pip install missing --require-hashes in {wf_name}: {stripped!r}"
+                    continue
+            if stripped.startswith("uses:"):
+                uses_val = stripped.split(":", 1)[1].strip().split("#", 1)[0].strip().strip("\"'")
+                assert _SHA_PIN_RE.fullmatch(uses_val), f"unpinned action in {wf_name}: {uses_val!r}"
+            elif stripped.startswith("run:"):
+                inline = stripped.split(":", 1)[1].strip()
+                if inline in {"|", "|-", ">", ">-"}:
+                    run_indent = indent
+                else:
+                    assert "${{ inputs." not in inline, f"unsafe input interpolation in run: of {wf_name}"
+                    assert "${{ github.event." not in inline, f"unsafe event interpolation in run: of {wf_name}"
+                    if "pip install" in inline and "--no-index" not in inline:
+                        assert "--require-hashes" in inline, f"pip install missing --require-hashes in {wf_name}: {inline!r}"
+        if _yaml is None:
+            continue
+        doc = _yaml.safe_load(raw_text)
         assert isinstance(doc, dict)
         assert doc.get("permissions") == {"contents": "read"}, wf_name
         jobs = doc.get("jobs")
@@ -1045,13 +1078,21 @@ def test_release_workflows_tag_validation_bundle_guards_and_smoke_hygiene() -> N
         ("release-wheels.yml", wheels_text),
         ("release-attestation.yml", attest_text),
     ):
-        doc = yaml.safe_load(raw_text)
+        assert "if-no-files-found: error" in raw_text, wf_name
+        assert '! -s "${BUNDLE_PATH}"' in raw_text, wf_name
+        assert "exit 1" in raw_text, wf_name
+        assert "*.intoto.jsonl" not in raw_text, wf_name
+        assert "dist/*.whl" not in raw_text, wf_name
+        assert r"v[0-9]+\.[0-9]+\.[0-9]+(?:[A-Za-z0-9._-]*)?" in raw_text, wf_name
+        assert "project_version()" in raw_text, wf_name
+        if _yaml is None:
+            continue
+        doc = _yaml.safe_load(raw_text)
         steps_by_name = {
             step["name"]: step
             for job in doc["jobs"].values()
             for step in job.get("steps", [])
         }
-        assert "if-no-files-found: error" in raw_text, wf_name
 
         # Copy step must fail loudly on missing or empty BUNDLE_PATH.
         copy_steps = [s for n, s in steps_by_name.items() if "in-toto provenance bundle" in n]
