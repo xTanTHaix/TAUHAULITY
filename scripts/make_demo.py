@@ -235,7 +235,7 @@ class Session:
 
 # ---------------------------------------------------------------- capture --
 _DEMO_PLAN: tuple[tuple[tuple[str, ...], str], ...] = (
-    ((), "tauhaulity"),
+    (("audit", "--verbose"), "tauhaulity audit --verbose"),
     (("suppress", "list", "."), "tauhaulity suppress list ."),
     (("honeytoken", "deploy", "."), "tauhaulity honeytoken deploy ."),
     (("verify", "tauhaulity_report.md"), "tauhaulity verify tauhaulity_report.md"),
