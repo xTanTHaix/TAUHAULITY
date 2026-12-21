@@ -1,4 +1,4 @@
-﻿<h1 align="center">TAUHAULITY</h1>
+<h1 align="center">TAUHAULITY</h1>
 
 <p align="center">
   <img src="docs/TAUHAULITY_Shield_Banner.png" alt="TAUHAULITY: Zero-Dependency Project Shield" width="880">
