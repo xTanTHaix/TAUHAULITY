@@ -14,6 +14,7 @@ the current process (and pid 0/1) can never be signalled.
 from __future__ import annotations
 
 import os
+import re
 import socket
 import time
 from dataclasses import dataclass
@@ -25,6 +26,14 @@ DEV_PORTS: tuple[int, ...] = (3000, 8000, 5432, 8080)
 _MIB_TCP_STATE_LISTEN = 2
 _MAX_PROC_SCAN = 4096
 _MAX_FDS_PER_PROC = 512
+_ANSI_ESCAPE_RE = re.compile(r"\x1b(?:\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])")
+
+
+def _sanitize_process_name(raw: str) -> str:
+    """Strip ANSI escape sequences and C0/C1 control characters from process names."""
+
+    cleaned = _ANSI_ESCAPE_RE.sub("", raw)
+    return "".join(ch for ch in cleaned if 0x20 <= ord(ch) < 0x7F or ord(ch) > 0x9F).strip()
 
 
 @dataclass(frozen=True, slots=True)
@@ -265,9 +274,10 @@ def _read_proc_comm(pid: int) -> str:
     """Return the short process name from procfs, or an empty string."""
 
     try:
-        return Path("/proc/" + str(pid) + "/comm").read_text(
+        raw = Path("/proc/" + str(pid) + "/comm").read_text(
             encoding="utf-8", errors="replace"
-        ).strip()
+        )
+        return _sanitize_process_name(raw)
     except OSError:
         return ""
 
@@ -604,13 +614,14 @@ def describe_port_action(port: int) -> str:
     if not owners:
         return "port " + str(port) + " is not bound; free_port would signal nothing"
 
-    protected = {0, 1, os.getpid()}
+    protected = {0, 1, os.getpid(), os.getppid()}
     signalled: list[str] = []
     skipped: list[str] = []
     for owner in owners:
         label = "pid " + str(owner.pid)
-        if owner.process_name:
-            label += " (" + owner.process_name + ")"
+        safe_name = _sanitize_process_name(owner.process_name) if owner.process_name else ""
+        if safe_name:
+            label += " (" + safe_name + ")"
         if owner.pid <= 0:
             # An unprivileged procfs scan cannot see other users' descriptors, and
             # guessing a pid here would target an innocent process.
@@ -853,6 +864,8 @@ def free_port(
     *,
     force_after_ms: int = 500,
     dry_run: bool = False,
+    expected_pid: int | None = None,
+    expected_local_address: str | None = None,
 ) -> PortFreeResult:
     """Reap the processes holding one port, gracefully then forcefully.
 
@@ -860,6 +873,9 @@ def free_port(
         port: Local port number to free.
         force_after_ms: Grace period in milliseconds before a forced kill.
         dry_run: Report what would be killed without signalling anything.
+        expected_pid: Optional PID pin; when set, refuse to signal any other PID.
+        expected_local_address: Optional bound address pin; when set, filter
+            listeners strictly to matching ``local_address`` rows.
 
     Returns:
         The outcome, including the pids that were confirmed gone.
@@ -871,12 +887,61 @@ def free_port(
     port = int(port)
     if not 0 < port < 65536:
         raise ValueError("port must be within 1..65535")
-    owners = find_port_owners(port)
-    if not owners:
+    pin_active = expected_pid is not None or expected_local_address is not None
+    expected_addr_norm = (
+        expected_local_address.strip() if expected_local_address is not None else None
+    )
+
+    def _matching_owners() -> tuple[list[PortOwner], list[PortOwner]]:
+        if expected_addr_norm is not None:
+            port_entries = [entry for entry in list_listening() if entry.port == port]
+            all_rows: list[PortOwner] = []
+            matched_rows: list[PortOwner] = []
+            seen_all: set[tuple[int, str]] = set()
+            seen_match: set[tuple[int, str]] = set()
+            for entry in port_entries:
+                owner = entry.owner
+                key = (owner.pid, owner.protocol)
+                if key not in seen_all:
+                    seen_all.add(key)
+                    all_rows.append(owner)
+                addr_ok = (entry.local_address or "").strip() == expected_addr_norm
+                pid_ok = expected_pid is None or entry.pid == expected_pid
+                if addr_ok and pid_ok and key not in seen_match:
+                    seen_match.add(key)
+                    matched_rows.append(owner)
+            return all_rows, matched_rows
+        all_rows = find_port_owners(port)
+        if expected_pid is None:
+            return all_rows, all_rows
+        matched_rows = [owner for owner in all_rows if owner.pid == expected_pid]
+        return all_rows, matched_rows
+
+    if expected_pid is not None and expected_pid <= 0:
+        return PortFreeResult(
+            False,
+            [],
+            "refused to free port " + str(port) + ": invalid expected PID " + str(expected_pid),
+        )
+
+    all_owners, owners = _matching_owners()
+    if not all_owners:
         return PortFreeResult(True, [], "port " + str(port) + " is not bound")
+    if pin_active and not owners:
+        return PortFreeResult(
+            False,
+            [],
+            "refused to free port "
+            + str(port)
+            + ": listener identity changed (expected pid="
+            + str(expected_pid)
+            + ", address="
+            + repr(expected_local_address)
+            + ")",
+        )
 
     self_pid = os.getpid()
-    protected = {0, 1, self_pid}
+    protected = {0, 1, self_pid, os.getppid()}
     candidates: list[int] = []
     for owner in owners:
         if owner.pid <= 0:
@@ -887,7 +952,12 @@ def free_port(
             candidates.append(owner.pid)
 
     described = ", ".join(
-        str(owner.pid) + (" " + owner.process_name if owner.process_name else "")
+        str(owner.pid)
+        + (
+            " " + _sanitize_process_name(owner.process_name)
+            if owner.process_name and _sanitize_process_name(owner.process_name)
+            else ""
+        )
         for owner in owners
     )
     if not candidates:
@@ -913,18 +983,32 @@ def free_port(
     killed: list[int] = []
     notes: list[str] = []
     for pid in candidates:
+        if pin_active:
+            # Re-verify listener ownership immediately prior to signalling to narrow TOCTOU windows.
+            _cur_all, cur_matched = _matching_owners()
+            if not any(owner.pid == pid for owner in cur_matched):
+                notes.append("refused to signal pid " + str(pid) + ": listener identity changed before signalling")
+                continue
         graceful = _terminate_graceful(pid)
         if not graceful:
             notes.append("pid " + str(pid) + " refused a graceful request")
         if _wait_gone(pid, force_after_ms):
             killed.append(pid)
             continue
+        if pin_active:
+            _cur_all_f, cur_matched_f = _matching_owners()
+            if not any(owner.pid == pid for owner in cur_matched_f):
+                notes.append("refused to force-kill pid " + str(pid) + ": listener identity changed before force signal")
+                continue
         if _terminate_force(pid) and _wait_gone(pid, force_after_ms):
             killed.append(pid)
         else:
             notes.append("pid " + str(pid) + " survived the forced termination")
 
-    remaining = find_port_owners(port)
+    if pin_active:
+        _rem_all, remaining = _matching_owners()
+    else:
+        remaining = find_port_owners(port)
     released = not remaining
     message = (
         ("port " + str(port) + " released")

@@ -46,6 +46,7 @@ jobs:
         run: |
           python scripts/build_release.py
           test -f dist/sbom.cdx.json
+          python -c "import glob, zipfile; w = glob.glob('dist/tauhaulity-*-py3-none-any.whl'); assert len(w) == 1, w; zf_ctx = zipfile.ZipFile(w[0]); meta = zf_ctx.read(next(n for n in zf_ctx.namelist() if n.endswith('/WHEEL'))).decode(); zf_ctx.close(); assert 'Root-Is-Purelib: true' in meta, meta"
           python -m pytest tests/test_release_artifacts.py --no-header
           cat dist/SHA256SUMS
 
@@ -54,7 +55,7 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
-            dist/tauhaulity-*.whl
+            dist/tauhaulity-*-py3-none-any.whl
             dist/tauhaulity.pyz
             dist/SHA256SUMS
 
@@ -62,7 +63,7 @@ jobs:
         uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
         with:
           subject-path: |
-            dist/tauhaulity-*.whl
+            dist/tauhaulity-*-py3-none-any.whl
             dist/tauhaulity.pyz
           sbom-path: dist/sbom.cdx.json
 
@@ -70,9 +71,13 @@ jobs:
         env:
           BUNDLE_PATH: ${{ steps.slsa_attest.outputs.bundle-path }}
         run: |
-          if [ -n "${BUNDLE_PATH}" ] && [ -f "${BUNDLE_PATH}" ]; then
-            cp "${BUNDLE_PATH}" dist/tauhaulity.intoto.jsonl
+          set -euo pipefail
+          if [ -z "${BUNDLE_PATH}" ] || [ ! -s "${BUNDLE_PATH}" ]; then
+            echo "ERROR: SLSA provenance bundle missing or empty at BUNDLE_PATH='${BUNDLE_PATH}'" >&2
+            exit 1
           fi
+          cp "${BUNDLE_PATH}" dist/tauhaulity.intoto.jsonl
+          test -s dist/tauhaulity.intoto.jsonl
 
       - name: Upload workflow artifact bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -84,6 +89,7 @@ jobs:
             dist/sbom.cdx.json
             dist/SHA256SUMS
             dist/tauhaulity.intoto.jsonl
+          if-no-files-found: error
           retention-days: 30
 
       - name: Resolve target release tag
@@ -92,11 +98,29 @@ jobs:
           RELEASE_TAG_EVENT: ${{ github.event.release.tag_name }}
           INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
+          set -euo pipefail
           TAG=""
           if [ -n "${RELEASE_TAG_EVENT}" ]; then
             TAG="${RELEASE_TAG_EVENT}"
           elif [ -n "${INPUT_RELEASE_TAG}" ]; then
             TAG="${INPUT_RELEASE_TAG}"
+          fi
+          if [ -n "${TAG}" ]; then
+            TAG="${TAG}" PYTHONPATH=. python3 - <<'PY'
+          import os
+          import re
+          import sys
+          from scripts.build_release import project_version
+
+          tag = os.environ["TAG"]
+          if re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:[A-Za-z0-9._-]*)?", tag) is None:
+              sys.stderr.write(f"Invalid release tag format: {tag!r}\n")
+              raise SystemExit(1)
+          expected = f"v{project_version()}"
+          if tag != expected:
+              sys.stderr.write(f"Release tag mismatch: tag={tag!r}, expected={expected!r}\n")
+              raise SystemExit(1)
+          PY
           fi
           printf 'tag=%s\n' "${TAG}" >> "${GITHUB_OUTPUT}"
 
@@ -120,4 +144,11 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           TARGET_TAG: ${{ needs.build-and-attest.outputs.release_tag }}
         run: |
-          gh release upload "${TARGET_TAG}" dist/*.whl dist/tauhaulity.pyz dist/sbom.cdx.json dist/SHA256SUMS dist/*.intoto.jsonl --repo "${GITHUB_REPOSITORY}" --clobber
+          set -euo pipefail
+          mapfile -t PURE_WHEELS < <(find dist -maxdepth 1 -type f -name 'tauhaulity-*-py3-none-any.whl' | LC_ALL=C sort)
+          test "${#PURE_WHEELS[@]}" -eq 1
+          test -s dist/tauhaulity.pyz
+          test -s dist/sbom.cdx.json
+          test -s dist/SHA256SUMS
+          test -s dist/tauhaulity.intoto.jsonl
+          gh release upload "${TARGET_TAG}" "${PURE_WHEELS[0]}" dist/tauhaulity.pyz dist/sbom.cdx.json dist/SHA256SUMS dist/tauhaulity.intoto.jsonl --repo "${GITHUB_REPOSITORY}" --clobber

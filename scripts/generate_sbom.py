@@ -13,6 +13,7 @@ import argparse
 import hashlib
 import json
 import re
+import stat
 import sys
 import tomllib
 import uuid
@@ -24,6 +25,7 @@ DEFAULT_DIST_DIR: Final[Path] = ROOT / "dist"
 DEFAULT_OUTPUT_PATH: Final[Path] = DEFAULT_DIST_DIR / "sbom.cdx.json"
 REPO_URL: Final[str] = "https://github.com/xTanTHaix/TAUHAULITY"
 CYCLONEDX_SCHEMA_VERSION: Final[str] = "1.5"
+_PLATFORM_TAG_RE: Final[re.Pattern[str]] = re.compile(r"^[a-zA-Z0-9_]+$")
 
 
 def read_python_version(root: Path = ROOT) -> str:
@@ -85,14 +87,56 @@ def _read_rust_crate_metadata(root: Path) -> tuple[str, str, str]:
     return name, version, description
 
 
-def _file_hashes(path: Path) -> list[dict[str, str]]:
-    """Return CycloneDX SHA-256 and SHA-512 hash objects for a single file."""
+def _validate_platform_tag(platform_tag: str) -> str:
+    """Validate a PEP 427 platform tag strictly before embedding it in ``bom-ref``."""
 
-    raw = path.read_bytes()
+    if not isinstance(platform_tag, str) or not platform_tag:
+        raise ValueError("platform tag must be a non-empty string")
+    if _PLATFORM_TAG_RE.fullmatch(platform_tag) is None:
+        raise ValueError(
+            f"invalid platform tag {platform_tag!r}: must match ^[a-zA-Z0-9_]+$"
+        )
+    if platform_tag.lower() == "any":
+        raise ValueError("platform tag must name a concrete platform, not 'any'")
+    return platform_tag
+
+
+def _reject_link_or_junction_path(path: Path) -> None:
+    """Raise ValueError if ``path`` or any traversed parent directory is a symlink or junction."""
+
+    raw = path if path.is_absolute() else Path.cwd() / path
+    current = Path(raw.anchor) if raw.anchor else Path(".")
+    parts = raw.parts[1:] if raw.anchor else raw.parts
+    for part in parts:
+        if part in ("", "."):
+            continue
+        if part == "..":
+            current = current / part
+            continue
+        current = current / part
+        try:
+            is_link = current.is_symlink() or current.is_junction()
+        except OSError as exc:
+            raise ValueError(
+                f"cannot inspect native binary path component {current}: {exc}"
+            ) from exc
+        if is_link:
+            raise ValueError(f"refusing symlink or junction in native binary path: {current}")
+
+
+def _bytes_hashes(raw: bytes) -> list[dict[str, str]]:
+    """Return CycloneDX SHA-256 and SHA-512 hash objects for raw bytes."""
+
     return [
         {"alg": "SHA-256", "content": hashlib.sha256(raw).hexdigest()},
         {"alg": "SHA-512", "content": hashlib.sha512(raw).hexdigest()},
     ]
+
+
+def _file_hashes(path: Path) -> list[dict[str, str]]:
+    """Return CycloneDX SHA-256 and SHA-512 hash objects for a single file."""
+
+    return _bytes_hashes(path.read_bytes())
 
 
 def _discover_dist_artifacts(dist_dir: Path, version: str) -> list[Path]:
@@ -102,12 +146,16 @@ def _discover_dist_artifacts(dist_dir: Path, version: str) -> list[Path]:
         return []
     artifacts: list[Path] = []
     wheel_matches = sorted(
-        (path for path in dist_dir.glob(f"tauhaulity-{version}-*.whl") if path.is_file()),
+        (
+            path
+            for path in dist_dir.glob(f"tauhaulity-{version}-*.whl")
+            if path.is_file() and not path.is_symlink() and not path.is_junction()
+        ),
         key=lambda item: item.name,
     )
     artifacts.extend(wheel_matches)
     zipapp_path = dist_dir / "tauhaulity.pyz"
-    if zipapp_path.is_file():
+    if zipapp_path.is_file() and not zipapp_path.is_symlink() and not zipapp_path.is_junction():
         artifacts.append(zipapp_path)
     return artifacts
 
@@ -124,6 +172,9 @@ def build_sbom_document(
     root: Path = ROOT,
     dist_dir: Path | None = None,
     version: str | None = None,
+    native_lib: Path | None = None,
+    platform_tag: str | None = None,
+    native_bytes: bytes | None = None,
 ) -> dict[str, object]:
     """Assemble the deterministic CycloneDX 1.5 SBOM payload as a Python dictionary.
 
@@ -131,14 +182,24 @@ def build_sbom_document(
         root: Repository root directory.
         dist_dir: Optional directory containing built ``.whl`` and ``.pyz`` artifacts.
         version: Optional explicit release version; defaults to ``tauhaulity/__init__.py``.
+        native_lib: Optional pre-built ``tauhaulity_silicon_shield`` binary bundled
+            in a platform wheel; when omitted, output stays identical to pure-Python mode.
+        platform_tag: Optional PEP 427 platform tag recorded alongside ``native_lib``.
+        native_bytes: Optional pre-read validated bytes for ``native_lib`` to avoid
+            redundant disk reads and TOCTOU races.
 
     Returns:
         JSON-serializable CycloneDX 1.5 SBOM mapping.
 
     Raises:
-        ValueError: When version metadata or zero-dependency invariants fail.
+        ValueError: When version metadata, platform tag, native binary path, or
+            zero-dependency invariants fail.
         OSError: When required manifest or artifact files cannot be read.
     """
+
+    validated_tag = _validate_platform_tag(platform_tag) if platform_tag is not None else None
+    if native_bytes is not None and native_lib is None:
+        raise ValueError("native_bytes requires native_lib to specify the bundled filename")
 
     resolved_version = version if version is not None else read_python_version(root)
     py_description, requires_python = _read_pyproject_metadata(root)
@@ -185,10 +246,13 @@ def build_sbom_document(
 
     effective_dist = dist_dir if dist_dir is not None else (root / "dist")
     artifacts = _discover_dist_artifacts(effective_dist, resolved_version)
+    expected_wheel_suffix = (
+        f"-py3-none-{validated_tag}.whl" if validated_tag is not None else "-py3-none-any.whl"
+    )
     wheel_hashes: list[dict[str, str]] | None = None
     for artifact in artifacts:
         hashes = _file_hashes(artifact)
-        if artifact.suffix == ".whl" and wheel_hashes is None:
+        if artifact.name.endswith(expected_wheel_suffix):
             wheel_hashes = hashes
         components.append(
             {
@@ -207,6 +271,48 @@ def build_sbom_document(
         {"dependsOn": [], "ref": root_purl},
         {"dependsOn": [], "ref": rust_purl},
     ]
+
+    if native_lib is not None:
+        if native_bytes is not None:
+            if not isinstance(native_bytes, bytes) or not native_bytes:
+                raise ValueError(f"native binary content must be non-empty bytes: {native_lib}")
+            native_hashes = _bytes_hashes(native_bytes)
+        else:
+            _reject_link_or_junction_path(native_lib)
+            try:
+                resolved_native = native_lib.resolve(strict=True)
+            except OSError as exc:
+                raise ValueError(f"native binary does not exist: {native_lib}") from exc
+            if not resolved_native.is_file() or not stat.S_ISREG(resolved_native.lstat().st_mode):
+                raise ValueError(f"native binary path is not a regular file: {native_lib}")
+            native_raw = resolved_native.read_bytes()
+            if not native_raw:
+                raise ValueError(f"native binary file is empty: {native_lib}")
+            native_hashes = _bytes_hashes(native_raw)
+        tag_label = validated_tag if validated_tag is not None else "unspecified"
+        native_ref = f"native/{tag_label}/{native_lib.name}"
+        native_properties: list[dict[str, str]] = [
+            {"name": "tauhaulity:bundled-path", "value": f"tauhaulity/primitives/_native/{native_lib.name}"},
+            {"name": "tauhaulity:external-crates", "value": "0"},
+        ]
+        if validated_tag is not None:
+            native_properties.append({"name": "tauhaulity:platform-tag", "value": validated_tag})
+        components.append(
+            {
+                "bom-ref": native_ref,
+                "description": (
+                    f"Pre-built {rust_name} cdylib bundled for {tag_label} "
+                    "(zero external Rust crates)."
+                ),
+                "hashes": native_hashes,
+                "licenses": [{"expression": "Apache-2.0 OR MIT"}],
+                "name": native_lib.name,
+                "properties": native_properties,
+                "type": "library",
+                "version": rust_version,
+            }
+        )
+        dependencies.append({"dependsOn": [], "ref": native_ref})
 
     return {
         "bomFormat": "CycloneDX",
@@ -236,6 +342,9 @@ def write_sbom(
     root: Path = ROOT,
     dist_dir: Path | None = None,
     version: str | None = None,
+    native_lib: Path | None = None,
+    platform_tag: str | None = None,
+    native_bytes: bytes | None = None,
 ) -> Path:
     """Generate and write the deterministic CycloneDX 1.5 SBOM JSON file.
 
@@ -244,12 +353,22 @@ def write_sbom(
         root: Repository root directory.
         dist_dir: Directory containing built release artifacts.
         version: Optional version override.
+        native_lib: Optional pre-built ``tauhaulity_silicon_shield`` binary path.
+        platform_tag: Optional PEP 427 platform tag for ``native_lib``.
+        native_bytes: Optional pre-read validated bytes for ``native_lib``.
 
     Returns:
         Path to the written SBOM JSON file.
     """
 
-    document = build_sbom_document(root=root, dist_dir=dist_dir, version=version)
+    document = build_sbom_document(
+        root=root,
+        dist_dir=dist_dir,
+        version=version,
+        native_lib=native_lib,
+        platform_tag=platform_tag,
+        native_bytes=native_bytes,
+    )
     serialized = json.dumps(document, indent=2, sort_keys=True) + "\n"
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(serialized, encoding="utf-8", newline="\n")
@@ -274,6 +393,16 @@ def main(argv: list[str] | None = None) -> int:
         default=str(DEFAULT_DIST_DIR),
         help="Directory containing built .whl and .pyz artifacts (default: dist).",
     )
+    parser.add_argument(
+        "--native-lib",
+        default=None,
+        help="Optional pre-built tauhaulity_silicon_shield cdylib path.",
+    )
+    parser.add_argument(
+        "--platform-tag",
+        default=None,
+        help="Optional PEP 427 platform tag associated with --native-lib.",
+    )
     args = parser.parse_args(argv)
 
     out_path = Path(args.out)
@@ -282,8 +411,26 @@ def main(argv: list[str] | None = None) -> int:
     dist_path = Path(args.dist_dir)
     if not dist_path.is_absolute():
         dist_path = ROOT / dist_path
+    native_path: Path | None = None
+    if args.native_lib is not None:
+        native_path = Path(args.native_lib)
+        if not native_path.is_absolute():
+            native_path = Path.cwd() / native_path
 
-    written = write_sbom(out_path, root=ROOT, dist_dir=dist_path)
+    validated_tag: str | None = None
+    if args.platform_tag is not None:
+        try:
+            validated_tag = _validate_platform_tag(args.platform_tag)
+        except ValueError as exc:
+            parser.error(str(exc))
+
+    written = write_sbom(
+        out_path,
+        root=ROOT,
+        dist_dir=dist_path,
+        native_lib=native_path,
+        platform_tag=validated_tag,
+    )
     payload = {
         "sbom": str(written),
         "bytes": written.stat().st_size,

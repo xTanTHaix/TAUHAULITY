@@ -23,6 +23,13 @@ from pathlib import Path
 from typing import Final
 
 _PACKAGE_NAME: Final[str] = "tauhaulity"
+_ALLOWED_NATIVE_RELPATHS: Final[frozenset[str]] = frozenset(
+    {
+        f"{_PACKAGE_NAME}/primitives/_native/tauhaulity_silicon_shield.dll",
+        f"{_PACKAGE_NAME}/primitives/_native/libtauhaulity_silicon_shield.so",
+        f"{_PACKAGE_NAME}/primitives/_native/tauhaulity_silicon_shield.pyd",
+    }
+)
 
 
 def _is_strict_int(value: object) -> bool:
@@ -62,6 +69,14 @@ import json
 import os
 import sys
 import zipfile
+
+ALLOWED_NATIVE_RELPATHS = frozenset(
+    {
+        "tauhaulity/primitives/_native/tauhaulity_silicon_shield.dll",
+        "tauhaulity/primitives/_native/libtauhaulity_silicon_shield.so",
+        "tauhaulity/primitives/_native/tauhaulity_silicon_shield.pyd",
+    }
+)
 
 
 def hash_bytes(raw: bytes) -> tuple[str, str, int]:
@@ -122,16 +137,16 @@ def main() -> int:
                 kept.append(dname)
             dirnames[:] = kept
             for fname in sorted(filenames):
-                if not fname.endswith(".py"):
-                    continue
                 full = os.path.join(current, fname)
+                rel = os.path.relpath(full, root).replace("\\\\", "/")
+                rel_key = f"tauhaulity/{rel}"
+                if not (fname.endswith(".py") or rel_key in ALLOWED_NATIVE_RELPATHS):
+                    continue
                 if is_link_or_junction(full):
-                    sys.stderr.write(f"symlink or junction python file detected: {full}\\n")
+                    sys.stderr.write(f"symlink or junction package file detected: {full}\\n")
                     return 2
                 with open(full, "rb") as handle:
                     raw = handle.read()
-                rel = os.path.relpath(full, root).replace("\\\\", "/")
-                rel_key = f"tauhaulity/{rel}"
                 sha_hex, b2_hex, size = hash_bytes(raw)
                 entries[rel_key] = {"sha512": sha_hex, "blake2b": b2_hex, "size": size}
     elif mode == "zip":
@@ -157,10 +172,12 @@ def main() -> int:
                 seen_names.add(name)
                 is_pkg_py = name.startswith(pkg_prefix) and name.endswith(".py")
                 is_root_main = name == root_main
-                if not (is_pkg_py or is_root_main):
+                rel_candidate = name[len(prefix):] if (not prefix or name.startswith(prefix)) else ""
+                is_native_bin = rel_candidate in ALLOWED_NATIVE_RELPATHS
+                if not (is_pkg_py or is_root_main or is_native_bin):
                     continue
                 raw = zf.read(info)
-                rel_key = name[len(prefix):]
+                rel_key = rel_candidate
                 sha_hex, b2_hex, size = hash_bytes(raw)
                 entries[rel_key] = {"sha512": sha_hex, "blake2b": b2_hex, "size": size}
     else:
@@ -250,11 +267,13 @@ def _hash_target_in_host(target_spec: dict[str, str]) -> dict[str, object]:
                 kept.append(dname)
             dirnames[:] = kept
             for fname in sorted(filenames):
-                if not fname.endswith(".py"):
-                    continue
                 full = base / fname
+                rel_candidate = full.relative_to(root).as_posix()
+                rel_key_candidate = f"{_PACKAGE_NAME}/{rel_candidate}"
+                if not (fname.endswith(".py") or rel_key_candidate in _ALLOWED_NATIVE_RELPATHS):
+                    continue
                 if full.is_symlink() or full.is_junction():
-                    raise RuntimeError(f"symlink or junction Python file detected in package: {full}")
+                    raise RuntimeError(f"symlink or junction package file detected in package: {full}")
                 raw = full.read_bytes()
                 rel = full.resolve(strict=True).relative_to(root).as_posix()
                 rel_key = f"{_PACKAGE_NAME}/{rel}"
@@ -281,10 +300,12 @@ def _hash_target_in_host(target_spec: dict[str, str]) -> dict[str, object]:
                 seen_names.add(name)
                 is_pkg_py = name.startswith(pkg_prefix) and name.endswith(".py")
                 is_root_main = name == root_main
-                if not (is_pkg_py or is_root_main):
+                rel_candidate = name[len(prefix) :] if (not prefix or name.startswith(prefix)) else ""
+                is_native_bin = rel_candidate in _ALLOWED_NATIVE_RELPATHS
+                if not (is_pkg_py or is_root_main or is_native_bin):
                     continue
                 raw = zf.read(info)
-                rel_key = name[len(prefix) :]
+                rel_key = rel_candidate
                 sha_hex, b2_hex, size = _hash_bytes_host(raw)
                 entries[rel_key] = {"sha512": sha_hex, "blake2b": b2_hex, "size": size}
     else:
