@@ -385,6 +385,12 @@ def _build_hybrid_transcript(store_name: str, mac_hex: str, canonical_bytes: byt
     )
 
 
+def _is_windows_os() -> bool:
+    """Return True when running on Windows; isolated for cross-OS retry tests."""
+
+    return os.name == "nt"
+
+
 def _is_link_or_junction(path: Path) -> bool:
     """Return True if ``path`` is a symbolic link, Windows junction, or cannot be checked."""
 
@@ -1124,7 +1130,7 @@ def write_sealed_json(
             handle.write(rendered)
             handle.flush()
             os.fsync(handle.fileno())
-        if not callable(fchmod) and os.name != "nt":
+        if not callable(fchmod) and not _is_windows_os():
             try:
                 os.chmod(tmp_path, 0o600)
             except OSError:
@@ -1143,7 +1149,7 @@ def write_sealed_json(
             except PermissionError as exc:
                 winerror = getattr(exc, "winerror", None)
                 if (
-                    os.name == "nt"
+                    _is_windows_os()
                     and winerror in (5, 32)
                     and attempt + 1 < _REPLACE_MAX_ATTEMPTS
                 ):
@@ -1151,7 +1157,7 @@ def write_sealed_json(
                     time.sleep(delay)
                     continue
                 raise
-        if os.name != "nt" and hasattr(os, "O_DIRECTORY"):
+        if not _is_windows_os() and hasattr(os, "O_DIRECTORY"):
             dir_fd = -1
             try:
                 dir_fd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY)

@@ -122,13 +122,16 @@ def test_store_roundtrip_writes_a_versioned_atomic_file(tmp_path: Path) -> None:
     assert added == len(keys) >= 2
     assert store.path.is_file()
     payload = json.loads(store.path.read_text(encoding="utf-8"))
-    assert payload["version"] == suppress.SUPPRESS_VERSION == 1
+    assert payload["version"] == suppress.SUPPRESS_VERSION == 2
     assert payload["generator"] == "tauhaulity.tools.suppress"
     assert payload["created_at"]
     assert len(payload["entries"]) == added
     for entry in payload["entries"]:
+        assert len(entry["ast_body_sha256"]) == 64
+        assert entry["expires_at"]
+        assert entry["no_expiry"] is False
         assert entry["fingerprint"] == suppress.fingerprint_finding(
-            entry["rel_path"], entry["kind"], entry["symbol"]
+            entry["rel_path"], entry["kind"], entry["symbol"], entry["ast_body_sha256"]
         )
         assert entry["reason"] == "reviewed wrappers and probe code for the test fixture"
         assert entry["created_at"]
@@ -202,13 +205,20 @@ def test_load_recomputes_fingerprints_and_drops_anonymous_entries(tmp_path: Path
     assert unsigned_status.status == STATE_TAMPERED_CODE
     assert _scan(tmp_path, store=store).suppressed == 0
 
-    # Once properly sealed, recomputation collapses duplicates and drops anonymous rows.
+    # Once properly sealed, recomputation collapses duplicates and drops anonymous rows,
+    # while legacy v1 hashless entries stay visible as STALE_SUPPRESSION and never suppress.
     write_sealed_json(store.path, SUPPRESS_STORE_NAME, raw_doc)
     entries = store.load()
     assert len(entries) == 1
     assert entries[0].fingerprint == finding_symbol_fingerprint(finding)
     assert entries[0].reason == "hand written entry with a stale digest"
-    assert _scan(tmp_path, store=store).suppressed == 1
+    report = _scan(tmp_path, store=store)
+    assert report.suppressed == 0
+    assert len(report.findings) == 1
+    _active, _suppressed, stale = suppress.filter_findings_detailed(report.findings, store)
+    assert len(stale) == 1
+    assert stale[0].code == suppress.STALE_SUPPRESSION_CODE
+    assert "legacy v1" in stale[0].reason
 
 
 def finding_symbol_fingerprint(finding: artifact_scan.ArtifactFinding) -> str:
@@ -313,7 +323,8 @@ def test_real_gated_wrapper_is_flagged_then_reviewed(
     assert len(flagged.findings) == 1
     finding = flagged.findings[0]
     assert finding.kind == "dangerous_api"
-    assert finding.severity == "high"
+    assert finding.severity == "low"
+    assert finding.confidence == "REVIEW"
     assert finding.symbol == "PickleGate.loads"
     reason = (
         "PickleGate.loads runs PickleGate.scan over the opcode stream before it "

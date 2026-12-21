@@ -221,6 +221,21 @@ def build_parser() -> argparse.ArgumentParser:
     suppress.add_argument("--reason", default="", help="why these findings are accepted (required for add)")
     suppress.add_argument("--index", default="", help="comma separated candidate numbers from the list output")
     suppress.add_argument("--all", action="store_true", help="accept every current candidate")
+    suppress.add_argument(
+        "--expires",
+        default=None,
+        help="suppression TTL, e.g. 90d (1d-365d; default 90d)",
+    )
+    suppress.add_argument(
+        "--no-expiry",
+        action="store_true",
+        help="record a non-expiring suppression (requires confirmation)",
+    )
+    suppress.add_argument(
+        "--confirm-no-expiry",
+        action="store_true",
+        help="confirm --no-expiry in non-interactive automation",
+    )
 
     setup = subparsers.add_parser("setup", help="one-command onboarding: doctor, git gate, credential baseline")
     setup.add_argument("path", nargs="?", default=".")
@@ -1551,18 +1566,26 @@ def command_suppress(args: argparse.Namespace) -> int:
 
     Suppression exists so a project can be scanned by its own maintainers: a
     finding that has been reviewed and justified should stop failing the gate,
-    but only with a recorded reason and only for the reviewed code symbol.
+    but only with a recorded reason, an AST-body pin, and a bounded expiry
+    unless explicitly opted out with confirmation.
     """
 
     from tauhaulity.tools.suppress import (
+        DEFAULT_TTL_DAYS,
+        STALE_SUPPRESSION_CODE,
         SuppressionError,
         SuppressionStore,
         list_suppression_candidates,
+        parse_ttl_days,
     )
 
     root = Path(args.path).resolve()
     if not root.is_dir():
         return _error(f"suppress target is not a directory: {root}")
+    no_expiry = bool(getattr(args, "no_expiry", False))
+    confirm_no_expiry = bool(getattr(args, "confirm_no_expiry", False))
+    if confirm_no_expiry and not no_expiry:
+        return _error("--confirm-no-expiry requires --no-expiry")
     store = SuppressionStore(root)
     if args.action == "reset":
         removed = store.remove_all()
@@ -1573,15 +1596,56 @@ def command_suppress(args: argparse.Namespace) -> int:
     except SuppressionError as exc:
         return _error(f"cannot scan {root}: {exc}")
     if args.action == "list":
-        entries = store.load()
+        active_entries, stale_entries = store.inspect_staleness()
+        total_recorded = len(active_entries) + len(stale_entries)
         if not keys:
-            print(f"no findings to review; {len(entries)} suppression(s) recorded in {store.path}")
-            return EXIT_OK
-        _print_suppression_candidates(keys)
-        print(f"{len(keys)} candidate(s); {len(entries)} already recorded in {store.path}")
+            print(f"no findings to review; {total_recorded} suppression(s) recorded in {store.path}")
+        else:
+            _print_suppression_candidates(keys)
+            print(f"{len(keys)} candidate(s); {total_recorded} already recorded in {store.path}")
+        if active_entries:
+            print("active suppressions:")
+            for entry in active_entries:
+                expiry_label = "no-expiry" if entry.no_expiry else f"expires {entry.expires_at}"
+                print(f"  [ACTIVE] {entry.rel_path}  {entry.kind}  {entry.symbol or '<module>'}  {expiry_label}")
+        if stale_entries:
+            print(f"stale suppressions ({len(stale_entries)}):")
+            for stale in stale_entries:
+                entry = stale.entry
+                if entry.no_expiry:
+                    expiry_label = "no-expiry"
+                elif entry.expires_at:
+                    expiry_label = f"expires {entry.expires_at}"
+                else:
+                    expiry_label = "missing-expiry"
+                print(
+                    f"  [{STALE_SUPPRESSION_CODE}] {entry.rel_path}  {entry.kind}  "
+                    f"{entry.symbol or '<module>'}  {expiry_label}  -- {stale.reason}"
+                )
         return EXIT_OK
     if not args.reason.strip():
         return _error("add requires --reason with the review decision")
+    raw_expires = getattr(args, "expires", None)
+    if no_expiry and raw_expires is not None:
+        return _error("cannot combine --no-expiry with --expires")
+    if no_expiry:
+        ttl_days: int | None = None
+        if not confirm_no_expiry:
+            if sys.stdin is None or not sys.stdin.isatty():
+                return _error("--no-expiry in non-interactive mode requires --confirm-no-expiry")
+            try:
+                answer = input("Type YES to record a non-expiring suppression: ")
+            except (EOFError, KeyboardInterrupt, OSError):
+                return _error("non-expiring suppression aborted")
+            if answer.strip() != "YES":
+                return _error("non-expiring suppression refused; exact 'YES' confirmation required")
+    elif raw_expires is not None:
+        try:
+            ttl_days = parse_ttl_days(str(raw_expires))
+        except SuppressionError as exc:
+            return _error(str(exc))
+    else:
+        ttl_days = DEFAULT_TTL_DAYS
     if args.all:
         selected = list(keys)
     else:
@@ -1598,10 +1662,16 @@ def command_suppress(args: argparse.Namespace) -> int:
             selected.append(keys[position - 1])
         selected = list(dict.fromkeys(selected))
     try:
-        added = store.add(selected, args.reason)
+        added = store.add(
+            selected,
+            args.reason,
+            ttl_days=ttl_days,
+            no_expiry=no_expiry,
+        )
     except SuppressionError as exc:
         return _error(str(exc))
-    print(f"recorded {added} suppression(s) in {store.path}")
+    policy_label = "no-expiry" if no_expiry else f"ttl {ttl_days}d"
+    print(f"recorded {added} suppression(s) in {store.path} ({policy_label})")
     for key in selected:
         print(f"  {key.rel_path}:{key.line_no}  {key.kind}  {key.symbol or '<module>'}")
     print(f"run '{invocation_prefix()} audit' to confirm the finding is now accepted, not hidden")

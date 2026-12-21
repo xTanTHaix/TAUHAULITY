@@ -667,6 +667,17 @@ def _one_line(text: str) -> str:
     return " ".join(str(text).split())[:_DETAIL_LIMIT]
 
 
+def _compact_tail(text: str, limit: int) -> str:
+    """Trim one review tail cleanly to ``limit`` characters without losing its prefix."""
+
+    clean = " ".join(str(text).split())
+    if len(clean) <= limit:
+        return clean
+    if limit <= 3:
+        return clean[:limit]
+    return clean[: limit - 3].rstrip() + "..."
+
+
 def _load_suppression_store(target: Any) -> tuple[Any, str, str]:
     """Load the reviewed suppression store for the scanned project.
 
@@ -694,8 +705,16 @@ def _load_suppression_store(target: Any) -> tuple[Any, str, str]:
     if status.is_tampered:
         tamper_note = f"{STATE_TAMPERED_CODE} [suppressions]: {status.reason}"
     reason = ""
-    if entries:
-        reason = _one_line(str(getattr(entries[0], "reason", "") or ""))[:160]
+    if entries and not status.is_tampered:
+        inspect_fn = getattr(store, "inspect_staleness", None)
+        active_entries: list[Any] = []
+        if callable(inspect_fn):
+            try:
+                active_entries, _stale_entries = inspect_fn()
+            except Exception:  # a broken staleness check must never surface stale reasons
+                active_entries = []
+        if active_entries:
+            reason = _one_line(str(getattr(active_entries[0], "reason", "") or ""))[:160]
     return store, reason, tamper_note
 
 
@@ -778,11 +797,44 @@ def probe(ctx: ScanContext) -> Finding:
     gate_ok = benign_ok and malicious_blocked and pyc_ok
     report, scan_error, suppression_reason, suppression_tamper_note = _scan_project_artifacts(ctx)
     artifact_detail = report.detail if report is not None else "artifact scan unavailable"
+    confirmed_count = 0
+    review_count = 0
+    first_trace = ""
+    stale_count = 0
+    stale_details: tuple[str, ...] = ()
+    if report is not None:
+        stale_count = int(getattr(report, "stale_suppressions", 0) or 0)
+        raw_stale_details = getattr(report, "stale_suppression_details", ()) or ()
+        stale_details = tuple(
+            _one_line(str(item))[:120]
+            for item in raw_stale_details
+            if str(item).strip()
+        )
+        for item in report.findings:
+            confidence = str(getattr(item, "confidence", "") or "")
+            if confidence == "CONFIRMED_RISK":
+                confirmed_count += 1
+                if not first_trace:
+                    first_trace = _one_line(str(getattr(item, "taint_trace", "") or ""))[:240]
+            elif confidence == "REVIEW":
+                review_count += 1
     suppression_note = ""
     if report is not None and report.suppressed:
         suppression_note = f"{report.suppressed} finding(s) suppressed by review"
         if suppression_reason:
             suppression_note += f" (first reason: {suppression_reason})"
+    stale_note = ""
+    if stale_count > 0:
+        stale_note = f"{stale_count} STALE_SUPPRESSION entry(ies) require re-review"
+        if stale_details:
+            preview = stale_details[0][:96]
+            extra = f" (+{stale_count - 1} more)" if stale_count > 1 else ""
+            stale_note += f" [{preview}{extra}]"
+    taint_note = ""
+    if confirmed_count or review_count:
+        taint_note = f"taint: {confirmed_count} CONFIRMED_RISK, {review_count} REVIEW"
+        if first_trace and first_trace not in artifact_detail:
+            taint_note += f" (first trace: {first_trace})"
     repro_hint: str | None = None
     if not gate_ok:
         status = "CRITICAL"
@@ -800,9 +852,19 @@ def probe(ctx: ScanContext) -> Finding:
         repro_hint = _ARTIFACT_REPRO_HINT
     elif report.findings:
         status = "WARNING"
-        risk = 4.0
+        review_only = all(
+            str(getattr(finding, "confidence", "") or "") == "REVIEW"
+            for finding in report.findings
+        )
+        # Advisory taint REVIEW findings stay visible without inflating risk to match confirmed issues.
+        risk = 1.5 if review_only else 4.0
         detail = f"{artifact_detail}; pickle gate self-test passed"
         repro_hint = "Open the reported file at the reported line and remove or gate the construct."
+    elif stale_count > 0:
+        status = "WARNING"
+        risk = 2.0
+        detail = f"{artifact_detail}; {stale_note}; pickle gate self-test passed"
+        repro_hint = "Re-review expired or AST-drifted suppression entries before accepting findings."
     elif report.truncated:
         status = "WARNING"
         risk = 2.5
@@ -834,6 +896,9 @@ def probe(ctx: ScanContext) -> Finding:
                 suppression_tail = f"first suppression reason: {suppression_reason}"
         else:
             suppression_tail = suppression_note
+    stale_tail = ""
+    if stale_note and stale_note not in detail:
+        stale_tail = stale_note
     feed_status, feed_error = _load_feed_status(ctx.target)
     feed_tail = ""
     if feed_error:
@@ -853,19 +918,45 @@ def probe(ctx: ScanContext) -> Finding:
     else:
         feed_slot = "unavailable"
     detail = _one_line(detail)
-    tails = [tail for tail in (suppression_tamper_note, suppression_tail, feed_tail) if tail]
+    tails = [
+        _compact_tail(tail, limit)
+        for tail, limit in (
+            (suppression_tamper_note, 110),
+            (suppression_tail, 150),
+            (stale_tail, 150),
+            (taint_note, 120),
+            (feed_tail, 160),
+        )
+        if tail
+    ]
     if tails:
-        # Reserve room for the review notes so a long evidence line can never
-        # truncate the reason or the staleness warning the operator must read.
+        # Reserve room for every review tail (proportionally compacting if needed) so
+        # long evidence lines or stacked tails never clip STALE_SUPPRESSION/taint/feed notes.
+        max_tail_budget = _DETAIL_LIMIT - 2
         joined = "; ".join(tails)
+        if len(joined) > max_tail_budget:
+            per_tail = max(24, (max_tail_budget - 2 * (len(tails) - 1)) // len(tails))
+            tails = [_compact_tail(tail, per_tail) for tail in tails]
+            joined = "; ".join(tails)[:max_tail_budget]
         room = _DETAIL_LIMIT - len(joined) - 2
         head = detail[: max(0, room)].rstrip()
         detail = _one_line(f"{head}; {joined}" if head else joined)
+    slots: dict[str, str] = {
+        "detail": detail,
+        "feed_status": _one_line(feed_slot)[:160],
+        "confirmed_risks": str(confirmed_count),
+        "review_items": str(review_count),
+        "stale_suppressions": str(stale_count),
+    }
+    if stale_details:
+        slots["stale_suppression_details"] = _one_line("; ".join(stale_details))[:_DETAIL_LIMIT]
+    if first_trace:
+        slots["taint_trace"] = first_trace
     return make_finding(
         SPEC,
         status,
         detail,
         risk=risk,
-        slots={"detail": detail, "feed_status": _one_line(feed_slot)[:160]},
+        slots=slots,
         repro_hint=repro_hint,
     )
