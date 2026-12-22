@@ -13,6 +13,8 @@ from tauhaulity.circuit._native_abi import (
     _configure_phase3_symbols,
     _get_parity_cache,
     _set_parity_cache,
+    mldsa87_keygen_python,
+    slhdsa_sha2_128s_keygen_python,
 )
 
 
@@ -62,3 +64,58 @@ def test_phase3_symbol_config_and_parity_cache_evict_after_gc() -> None:
     assert second.tauhaulity_dudect_ct_eq_tstat.argtypes == [ctypes.c_size_t]
     assert _check_native_mldsa87_parity(second) is False  # type: ignore[arg-type]
     assert _check_native_mldsa87_parity(second) is False  # type: ignore[arg-type]
+
+
+def test_native_pqc_parity_failure_branches_populate_weak_cache() -> None:
+    """Exercise ML-DSA-87 and SLH-DSA parity error branches against stub CDLLs."""
+
+    class _FailKeygenLib:
+        tauhaulity_mldsa87_keygen = staticmethod(lambda *_: -1)
+        tauhaulity_mldsa87_sign = staticmethod(lambda *_: 0)
+        tauhaulity_mldsa87_verify = staticmethod(lambda *_: 0)
+        tauhaulity_slhdsa_sha2_128s_keygen = staticmethod(lambda *_: -1)
+        tauhaulity_slhdsa_sha2_128s_sign = staticmethod(lambda *_: 0)
+        tauhaulity_slhdsa_sha2_128s_verify = staticmethod(lambda *_: 0)
+
+    fail_kg = _FailKeygenLib()
+    assert _check_native_mldsa87_parity(fail_kg) is False  # type: ignore[arg-type]
+    assert _check_native_slhdsa_parity(fail_kg) is False  # type: ignore[arg-type]
+
+    class _MismatchKeyLib:
+        tauhaulity_mldsa87_keygen = staticmethod(lambda *_: 0)
+        tauhaulity_mldsa87_sign = staticmethod(lambda *_: 0)
+        tauhaulity_mldsa87_verify = staticmethod(lambda *_: 0)
+        tauhaulity_slhdsa_sha2_128s_keygen = staticmethod(lambda *_: 0)
+        tauhaulity_slhdsa_sha2_128s_sign = staticmethod(lambda *_: 0)
+        tauhaulity_slhdsa_sha2_128s_verify = staticmethod(lambda *_: 0)
+
+    mismatch = _MismatchKeyLib()
+    assert _check_native_mldsa87_parity(mismatch) is False  # type: ignore[arg-type]
+    assert _check_native_slhdsa_parity(mismatch) is False  # type: ignore[arg-type]
+
+    mldsa_pk, mldsa_sk = mldsa87_keygen_python(b"\x42" * 32)
+    slh_pk, slh_sk = slhdsa_sha2_128s_keygen_python(b"\x11" * 16, b"\x22" * 16, b"\x33" * 16)
+
+    def _mldsa_kg_ok(_xi: bytes, pk_ptr: ctypes.c_void_p, sk_ptr: ctypes.c_void_p) -> int:
+        ctypes.memmove(pk_ptr, mldsa_pk, len(mldsa_pk))
+        ctypes.memmove(sk_ptr, mldsa_sk, len(mldsa_sk))
+        return 0
+
+    def _slh_kg_ok(
+        _s: bytes, _p: bytes, _pub: bytes, pk_ptr: ctypes.c_void_p, sk_ptr: ctypes.c_void_p
+    ) -> int:
+        ctypes.memmove(pk_ptr, slh_pk, len(slh_pk))
+        ctypes.memmove(sk_ptr, slh_sk, len(slh_sk))
+        return 0
+
+    class _FailSignLib:
+        tauhaulity_mldsa87_keygen = staticmethod(_mldsa_kg_ok)
+        tauhaulity_mldsa87_sign = staticmethod(lambda *_: -1)
+        tauhaulity_mldsa87_verify = staticmethod(lambda *_: 0)
+        tauhaulity_slhdsa_sha2_128s_keygen = staticmethod(_slh_kg_ok)
+        tauhaulity_slhdsa_sha2_128s_sign = staticmethod(lambda *_: -1)
+        tauhaulity_slhdsa_sha2_128s_verify = staticmethod(lambda *_: 0)
+
+    fail_sg = _FailSignLib()
+    assert _check_native_mldsa87_parity(fail_sg) is False  # type: ignore[arg-type]
+    assert _check_native_slhdsa_parity(fail_sg) is False  # type: ignore[arg-type]
