@@ -2,14 +2,19 @@ name: Microsoft Security DevOps
 
 on:
   push:
-    branches: [ "main" ]
+    branches: ["main"]
   pull_request:
-    branches: [ "main" ]
+    branches: ["main"]
   schedule:
-    # รันสแกนอัตโนมัติทุกวันจันทร์ เวลา 09:00 น. (เวลาไทย)
+    # Run weekly on Monday 02:00 UTC (09:00 Asia/Bangkok)
     - cron: '0 2 * * 1'
+  workflow_dispatch:
 
-# จำกัดสิทธิ์เฉพาะที่จำเป็น เพื่อรักษาคะแนน OpenSSF Scorecard
+concurrency:
+  group: msdo-${{ github.ref }}
+  cancel-in-progress: true
+
+# Least-privilege top-level permissions for OpenSSF Scorecard compliance
 permissions:
   contents: read
 
@@ -24,17 +29,19 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Run Microsoft Security DevOps
-        uses: microsoft/security-devops-action@v1.12.1
+        uses: microsoft/security-devops-action@cf28f87c67770dbaa208cce3665fafc849f77507 # v1.12.1
         id: msdo
         with:
-          # สแกนเฉพาะเครื่องมือหลักที่เหมาะกับ Python / Rust / Config (เร็วและแม่นยำ)
+          # Scan with focused Python / container / IaC security analyzers
           tools: bandit,trivy,checkov
 
       - name: Upload results to Security tab
-        uses: github/codeql-action/upload-sarif@v4
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         if: always()
         with:
           sarif_file: ${{ steps.msdo.outputs.sarifFile }}
