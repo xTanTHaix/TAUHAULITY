@@ -1,0 +1,41 @@
+name: Microsoft Security DevOps
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  schedule:
+    # รันสแกนอัตโนมัติทุกวันจันทร์ เวลา 09:00 น. (เวลาไทย)
+    - cron: '0 2 * * 1'
+
+# จำกัดสิทธิ์เฉพาะที่จำเป็น เพื่อรักษาคะแนน OpenSSF Scorecard
+permissions:
+  contents: read
+
+jobs:
+  msdo:
+    name: Run MSDO Security Scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run Microsoft Security DevOps
+        uses: microsoft/security-devops-action@v1.12.1
+        id: msdo
+        with:
+          # สแกนเฉพาะเครื่องมือหลักที่เหมาะกับ Python / Rust / Config (เร็วและแม่นยำ)
+          tools: bandit,trivy,checkov
+
+      - name: Upload results to Security tab
+        uses: github/codeql-action/upload-sarif@v4
+        if: always()
+        with:
+          sarif_file: ${{ steps.msdo.outputs.sarifFile }}
+          category: msdo
