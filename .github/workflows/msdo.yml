@@ -1,0 +1,48 @@
+name: Microsoft Security DevOps
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  schedule:
+    # Run weekly on Monday 02:00 UTC (09:00 Asia/Bangkok)
+    - cron: '0 2 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: msdo-${{ github.ref }}
+  cancel-in-progress: true
+
+# Least-privilege top-level permissions for OpenSSF Scorecard compliance
+permissions:
+  contents: read
+
+jobs:
+  msdo:
+    name: Run MSDO Security Scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run Microsoft Security DevOps
+        uses: microsoft/security-devops-action@cf28f87c67770dbaa208cce3665fafc849f77507 # v1.12.1
+        id: msdo
+        with:
+          # Scan with focused Python / container / IaC security analyzers
+          tools: bandit,trivy,checkov
+
+      - name: Upload results to Security tab
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        if: always()
+        with:
+          sarif_file: ${{ steps.msdo.outputs.sarifFile }}
+          category: msdo
