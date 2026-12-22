@@ -68,16 +68,25 @@ jobs:
         run: |
           set -euo pipefail
           docker run --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges:true tauhaulity-smoke:local --version
-          JSON_OUT="$(docker run --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges:true tauhaulity-smoke:local doctor --verify-self --strict --json)"
+          set +e
+          JSON_OUT="$(docker run --rm --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m --cap-drop=ALL --security-opt=no-new-privileges:true tauhaulity-smoke:local doctor --root /tmp --verify-self --strict --json)"
+          DOCTOR_EXIT=$?
+          set -e
           echo "${JSON_OUT}"
+          if [ "${DOCTOR_EXIT}" -ne 0 ]; then
+            echo "ERROR: container doctor smoke test exited ${DOCTOR_EXIT}" >&2
+            exit "${DOCTOR_EXIT}"
+          fi
           JSON_OUT="${JSON_OUT}" python - <<'PY'
           import json, os
           info = json.loads(os.environ["JSON_OUT"])
+          assert info["ok"] is True, info
           assert info["self_integrity"]["verdict"] == "VERIFIED", info
           assert info["self_integrity"]["manifest_mode"] == "sealed", info
           checks = {item["name"]: item for item in info["checks"]}
           assert checks["native_engine"]["ok"] is True, checks["native_engine"]
           assert checks["native_engine"]["detail"].startswith("rust "), checks["native_engine"]
+          assert checks["write_access"]["ok"] is True, checks["write_access"]
           print("Container smoke test PASSED (rust native shield + sealed self-manifest)")
           PY
 

@@ -44,4 +44,10 @@ def test_publish_ghcr_workflow_is_sha_pinned_and_lowercase() -> None:
     assert "packages: write" in text
     assert "id-token: write" in text
     assert "attestations: write" in text
-    assert "metric=ncloc" in README_PATH.read_text(encoding="utf-8")
+    assert "--tmpfs /tmp:rw,noexec,nosuid,size=64m" in text
+    assert "doctor --root /tmp --verify-self --strict --json" in text
+    readme = README_PATH.read_text(encoding="utf-8")
+    assert "metric=ncloc" in readme
+    assert "threat%20intel-CISA%20KEV-1f6feb" in readme
+    assert "CISA%20KEV%202026.11.06" not in readme
+    assert "tauhaulity feed refresh" in readme
