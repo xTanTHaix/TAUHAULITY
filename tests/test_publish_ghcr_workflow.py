@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DOCKERFILE_PATH = ROOT / "Dockerfile"
 DOCKERIGNORE_PATH = ROOT / ".dockerignore"
 WORKFLOW_PATH = ROOT / ".github" / "workflows" / "publish-ghcr.yml"
+README_PATH = ROOT / "README.md"
 _SHA_PIN_RE = re.compile(r"uses:\s+([A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+)@([0-9a-f]{40})\b")
 _ANY_USES_RE = re.compile(r"uses:\s+(\S+)")
 _FROM_RE = re.compile(r"^FROM\s+(\S+)", re.MULTILINE)
@@ -43,3 +44,4 @@ def test_publish_ghcr_workflow_is_sha_pinned_and_lowercase() -> None:
     assert "packages: write" in text
     assert "id-token: write" in text
     assert "attestations: write" in text
+    assert "metric=ncloc" in README_PATH.read_text(encoding="utf-8")
