@@ -122,8 +122,11 @@ GitHub Releases also attach prebuilt, self-sealed platform wheels (`win_amd64` a
 
 ```console
 docker build -t tauhaulity:local .
+# Stream JSON verdict to stdout against a read-only project mount (ephemeral files in /tmp are discarded on --rm):
 docker run --rm --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m --cap-drop=ALL --security-opt=no-new-privileges:true -v "$PWD:/work:ro" tauhaulity:local audit /work --no-repro --out /tmp --json
 ```
+
+To persist the generated dossier files (`md`/`txt`/`json`) on the host, bind-mount a writable output directory (writable by container UID `10001`) at `/out` and pass `--out /out`.
 
 All four routes run identical code. The only difference is how the command is invoked.
 
@@ -598,7 +601,7 @@ The 0.3.0 work was driven by primary sources rather than by a feature list.
 **CISA Known Exploited Vulnerabilities (latest referenced baseline catalogue: 2026.11.06)** (fetched from cisa.gov): 1,769 known-exploited CVEs, **285 added during 2026**, and **20.4% of the catalogue is linked to ransomware**. The most recent additions are edge and enterprise appliances: SonicWall SonicOS SSLVPN with single-factor authentication, two Ivanti Connect Secure authentication flaws, GitLab CE/EE, Cisco ASA, VMware ESX, WordPress core, PHP. Across the whole catalogue Microsoft (390), Cisco (102), Apple (96) and Adobe (83) lead.
 
 > [!NOTE]
-> The catalogue date above records the historical design baseline referenced for offline verification rather than a static runtime cap. Between TAUHAULITY releases, run `tauhaulity feed refresh` locally (and `tauhaulity feed status` to check cache age) to keep cached threat-intelligence snapshots up to date.
+> The CISA KEV catalogue date above records the historical design baseline referenced for the threat model. Between TAUHAULITY releases, run `tauhaulity feed refresh` locally (and `tauhaulity feed status` to check cache age) to update the cached **OSV** and **OpenSSF malicious-packages** snapshots; those commands do not fetch or age-check the CISA KEV catalogue itself.
 
 **OpenSSF malicious-packages feed** (fetched from github.com/ossf/malicious-packages): a sample of 24 real records captured on 2026-11-09 includes the campaigns **2026-09-0requests**, **2026-10-semvver**, **2026-03-pipipipi**, **2026-01-old-1q847**, **funcaptcha-ru** and the generic **standard-pypi-install-pentest** family. The two records read in full show the modern shape: `0requests` typosquats `requests`, enumerates every environment variable matching SECRET/API/TOKEN/KEY on import, opens a raw TCP socket to a host from the environment, and keeps a shell channel open; `123bla` overrides the install command in `setup.py` to run code at install time.
 
