@@ -1,0 +1,11 @@
+# Qodo Code Review / Merge configuration for xTanTHaix/TAUHAULITY.
+# Enables automated PR risk and review-time labels while preserving human approval requirements.
+
+[pr_risk]
+enabled = true
+assess_every_push = true
+publish_labels = true
+publish_factor_labels = ["blast_radius", "behavioral_complexity"]
+
+[qodo_describe_agent]
+publish_review_time_estimate_labels = true
