@@ -25,6 +25,7 @@ import math
 import os
 import struct
 import threading
+import weakref
 from typing import Any, Final
 
 from tauhaulity.circuit.aead import AeadAuthenticationError
@@ -60,9 +61,28 @@ SLHDSA_SHA2_128S_PK_SIZE: Final[int] = 32
 SLHDSA_SHA2_128S_SK_SIZE: Final[int] = 64
 SLHDSA_SHA2_128S_SIG_SIZE: Final[int] = 7856
 
-_CONFIGURED_LIBS: set[int] = set()
+_CONFIGURED_LIBS: weakref.WeakSet[Any] = weakref.WeakSet()
 _CONFIG_LOCK: Final[threading.Lock] = threading.Lock()
-_PARITY_CACHE: dict[tuple[int, str], bool] = {}
+_PARITY_CACHE: weakref.WeakKeyDictionary[Any, dict[str, bool]] = weakref.WeakKeyDictionary()
+
+
+def _get_parity_cache(lib: ctypes.CDLL, algo: str) -> bool | None:
+    """Read cached native parity status for ``(lib, algo)`` without ``id()`` reuse hazards."""
+
+    with _CONFIG_LOCK:
+        per_lib = _PARITY_CACHE.get(lib)
+        return None if per_lib is None else per_lib.get(algo)
+
+
+def _set_parity_cache(lib: ctypes.CDLL, algo: str, ok: bool) -> None:
+    """Record native parity status keyed weakly by ``lib`` so GC'd CDLLs auto-evict."""
+
+    with _CONFIG_LOCK:
+        per_lib = _PARITY_CACHE.get(lib)
+        if per_lib is None:
+            per_lib = {}
+            _PARITY_CACHE[lib] = per_lib
+        per_lib[algo] = ok
 
 
 def _require_bytes(name: str, value: object, *, expected_len: int | None = None) -> bytes:
@@ -83,11 +103,8 @@ def _require_bytes(name: str, value: object, *, expected_len: int | None = None)
 def _configure_phase3_symbols(lib: ctypes.CDLL) -> None:
     """Configure explicit ctypes prototypes for any Phase 3 symbols present on ``lib``."""
 
-    lib_id = id(lib)
-    if lib_id in _CONFIGURED_LIBS:
-        return
     with _CONFIG_LOCK:
-        if lib_id in _CONFIGURED_LIBS:
+        if lib in _CONFIGURED_LIBS:
             return
         specs: tuple[tuple[str, list[Any], Any], ...] = (
             (
@@ -229,7 +246,7 @@ def _configure_phase3_symbols(lib: ctypes.CDLL) -> None:
             if sym is not None:
                 sym.argtypes = argtypes
                 sym.restype = restype
-        _CONFIGURED_LIBS.add(lib_id)
+        _CONFIGURED_LIBS.add(lib)
 
 
 def _get_native_symbol(name: str) -> tuple[ctypes.CDLL, Any] | None:
@@ -1755,38 +1772,37 @@ def mldsa87_verify_python(
 def _check_native_mldsa87_parity(lib: ctypes.CDLL) -> bool:
     """Verify native ML-DSA-87 matches pure FIPS 204 (empty ctx) before dispatching."""
 
-    key = (id(lib), "mldsa87")
-    cached = _PARITY_CACHE.get(key)
+    cached = _get_parity_cache(lib, "mldsa87")
     if cached is not None:
         return cached
     kg = getattr(lib, "tauhaulity_mldsa87_keygen", None)
     sg = getattr(lib, "tauhaulity_mldsa87_sign", None)
     vf = getattr(lib, "tauhaulity_mldsa87_verify", None)
     if kg is None or sg is None or vf is None:
-        _PARITY_CACHE[key] = False
+        _set_parity_cache(lib, "mldsa87", False)
         return False
     xi = b"\x42" * 32
     pk_buf = ctypes.create_string_buffer(MLDSA87_PK_SIZE)
     sk_buf = ctypes.create_string_buffer(MLDSA87_SK_SIZE)
     if int(kg(xi, ctypes.cast(pk_buf, ctypes.c_void_p), ctypes.cast(sk_buf, ctypes.c_void_p))) != 0:
-        _PARITY_CACHE[key] = False
+        _set_parity_cache(lib, "mldsa87", False)
         return False
     py_pk, py_sk = mldsa87_keygen_python(xi)
     if pk_buf.raw != py_pk or sk_buf.raw != py_sk:
-        _PARITY_CACHE[key] = False
+        _set_parity_cache(lib, "mldsa87", False)
         return False
     probe_msg = b"tauhaulity-mldsa87-parity"
     rnd = b"\x00" * 32
     sig_buf = ctypes.create_string_buffer(MLDSA87_SIG_SIZE)
     if int(sg(py_sk, probe_msg, len(probe_msg), rnd, ctypes.cast(sig_buf, ctypes.c_void_p))) != 0:
-        _PARITY_CACHE[key] = False
+        _set_parity_cache(lib, "mldsa87", False)
         return False
     py_sig = mldsa87_sign_python(py_sk, probe_msg, rnd=rnd)
     ok = (
         sig_buf.raw == py_sig
         and int(vf(py_pk, probe_msg, len(probe_msg), py_sig)) == 0
     )
-    _PARITY_CACHE[key] = ok
+    _set_parity_cache(lib, "mldsa87", ok)
     return ok
 
 
@@ -2344,15 +2360,14 @@ def slhdsa_sha2_128s_verify_python(
 def _check_native_slhdsa_parity(lib: ctypes.CDLL) -> bool:
     """Verify native SLH-DSA-SHA2-128s matches pure FIPS 205 (empty ctx) before dispatching."""
 
-    key = (id(lib), "slhdsa_sha2_128s")
-    cached = _PARITY_CACHE.get(key)
+    cached = _get_parity_cache(lib, "slhdsa_sha2_128s")
     if cached is not None:
         return cached
     kg = getattr(lib, "tauhaulity_slhdsa_sha2_128s_keygen", None)
     sg = getattr(lib, "tauhaulity_slhdsa_sha2_128s_sign", None)
     vf = getattr(lib, "tauhaulity_slhdsa_sha2_128s_verify", None)
     if kg is None or sg is None or vf is None:
-        _PARITY_CACHE[key] = False
+        _set_parity_cache(lib, "slhdsa_sha2_128s", False)
         return False
     s_seed = b"\x11" * 16
     s_prf = b"\x22" * 16
@@ -2371,11 +2386,11 @@ def _check_native_slhdsa_parity(lib: ctypes.CDLL) -> bool:
         )
         != 0
     ):
-        _PARITY_CACHE[key] = False
+        _set_parity_cache(lib, "slhdsa_sha2_128s", False)
         return False
     py_pk, py_sk = slhdsa_sha2_128s_keygen_python(s_seed, s_prf, p_seed)
     if pk_buf.raw != py_pk or sk_buf.raw != py_sk:
-        _PARITY_CACHE[key] = False
+        _set_parity_cache(lib, "slhdsa_sha2_128s", False)
         return False
     probe_msg = b"tauhaulity-slhdsa-parity"
     sig_buf = ctypes.create_string_buffer(SLHDSA_SHA2_128S_SIG_SIZE)
@@ -2391,13 +2406,13 @@ def _check_native_slhdsa_parity(lib: ctypes.CDLL) -> bool:
         )
         != 0
     ):
-        _PARITY_CACHE[key] = False
+        _set_parity_cache(lib, "slhdsa_sha2_128s", False)
         return False
     ok = (
         slhdsa_sha2_128s_verify_python(py_pk, probe_msg, sig_buf.raw)
         and int(vf(py_pk, probe_msg, len(probe_msg), sig_buf.raw)) == 0
     )
-    _PARITY_CACHE[key] = ok
+    _set_parity_cache(lib, "slhdsa_sha2_128s", ok)
     return ok
 
 
