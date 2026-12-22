@@ -12,6 +12,7 @@ FROM python:3.13-slim-bookworm@sha256:e7eb637a371cde6969075753238611dfda78dc9eee
 
 WORKDIR /src
 COPY pyproject.toml README.md ./
+COPY rust_silicon_shield/Cargo.toml ./rust_silicon_shield/Cargo.toml
 COPY tauhaulity ./tauhaulity
 COPY scripts ./scripts
 COPY --from=rust-builder /src/rust_silicon_shield/target/release/libtauhaulity_silicon_shield.so /build/libtauhaulity_silicon_shield.so

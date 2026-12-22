@@ -24,6 +24,7 @@ def test_dockerfile_pins_digests_and_enforces_hardening() -> None:
     assert "HEALTHCHECK " in text
     assert 'org.opencontainers.image.source="https://github.com/xTanTHaix/TAUHAULITY"' in text
     assert "cargo build --release --locked" in text
+    assert "COPY rust_silicon_shield/Cargo.toml ./rust_silicon_shield/Cargo.toml" in text
     assert "ADD " not in text
     ignore_lines = {line.strip() for line in DOCKERIGNORE_PATH.read_text(encoding="utf-8").splitlines()}
     assert ".clusterfuzzlite" not in ignore_lines
