@@ -1,0 +1,240 @@
+name: Publish to PyPI
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+concurrency:
+  group: publish-pypi-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build-pure-wheel:
+    name: Build and verify pure-Python wheel
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v6
+        with:
+          python-version: "3.13"
+
+      - name: Verify release tag matches package version
+        if: github.event_name == 'release'
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          PYTHONPATH=. python - <<'PY'
+          import os
+          import sys
+          from scripts.build_release import project_version
+
+          tag = os.environ["RELEASE_TAG"]
+          expected = f"v{project_version()}"
+          if tag != expected:
+              sys.stderr.write(f"Release tag mismatch: tag={tag!r}, expected={expected!r}\n")
+              raise SystemExit(1)
+          print(f"Verified release tag {tag} matches package version")
+          PY
+
+      - name: Install pytest
+        run: python -m pip install --require-hashes -r .github/requirements-pytest.txt
+
+      - name: Build pure-Python wheel and verify release tests
+        run: |
+          set -euo pipefail
+          python scripts/build_release.py --output dist-pure --skip-zipapp
+          python -m pytest tests/test_release_artifacts.py tests/test_publish_pypi_workflow.py --no-header
+          cat dist-pure/SHA256SUMS
+
+      - name: Upload pure-Python wheel artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pypi-wheel-pure
+          path: dist-pure/tauhaulity-*-py3-none-any.whl
+          if-no-files-found: error
+          retention-days: 7
+
+  build-windows-wheel:
+    name: Build and smoke-test Windows wheel (win_amd64)
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v6
+        with:
+          python-version: "3.13"
+
+      - name: Set up Rust stable toolchain
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          toolchain: stable
+
+      - name: Build tauhaulity_silicon_shield cdylib
+        working-directory: rust_silicon_shield
+        run: cargo build --release --locked
+
+      - name: Build Windows platform wheel
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          python scripts/build_release.py `
+            --output dist-win `
+            --native-lib rust_silicon_shield/target/release/tauhaulity_silicon_shield.dll `
+            --platform-tag win_amd64 `
+            --skip-zipapp
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Content dist-win/SHA256SUMS
+
+      - name: Clean-venv smoke test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $wheels = @(Get-ChildItem -Path "dist-win/tauhaulity-*-py3-none-win_amd64.whl")
+          if ($wheels.Count -ne 1) { throw "Expected exactly 1 Windows wheel, found $($wheels.Count)" }
+          $venv = Join-Path $env:RUNNER_TEMP "pypi-win-smoke"
+          if (Test-Path $venv) { Remove-Item -Recurse -Force $venv }
+          python -m venv $venv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $venvPy = Join-Path $venv "Scripts/python.exe"
+          & $venvPy -m pip install --no-deps --no-index $wheels[0].FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Remove-Item -Recurse -Force "rust_silicon_shield/target"
+          Push-Location $env:RUNNER_TEMP
+          try {
+            & $venvPy -m tauhaulity doctor --verify-self --strict --json
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            Pop-Location
+          }
+
+      - name: Upload Windows wheel artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pypi-wheel-win-amd64
+          path: dist-win/tauhaulity-*-py3-none-win_amd64.whl
+          if-no-files-found: error
+          retention-days: 7
+
+  build-linux-wheel:
+    name: Build and smoke-test Linux wheel (ubuntu-22.04 glibc baseline)
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v6
+        with:
+          python-version: "3.13"
+
+      - name: Set up Rust stable toolchain
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          toolchain: stable
+
+      - name: Build tauhaulity_silicon_shield cdylib
+        working-directory: rust_silicon_shield
+        run: cargo build --release --locked
+
+      - name: Build Linux platform wheel with verified glibc tag
+        run: |
+          set -euo pipefail
+          SO_PATH="rust_silicon_shield/target/release/libtauhaulity_silicon_shield.so"
+          test -s "${SO_PATH}"
+          PLATFORM_TAG="$(python -c "import os, re; label, ver = os.confstr('CS_GNU_LIBC_VERSION').split(); assert label == 'glibc' and re.fullmatch(r'[0-9]+\.[0-9]+', ver), (label, ver); print('manylinux_' + ver.replace('.', '_') + '_x86_64')")"
+          echo "Detected platform tag: ${PLATFORM_TAG}"
+          python scripts/build_release.py \
+            --output dist-linux \
+            --native-lib "${SO_PATH}" \
+            --platform-tag "${PLATFORM_TAG}" \
+            --skip-zipapp
+          cat dist-linux/SHA256SUMS
+
+      - name: Clean-venv smoke test
+        run: |
+          set -euo pipefail
+          WHEEL="$(find dist-linux -maxdepth 1 -type f -name 'tauhaulity-*-py3-none-manylinux_*_x86_64.whl')"
+          test -n "${WHEEL}"
+          VENV_DIR="${RUNNER_TEMP}/pypi-linux-smoke"
+          rm -rf "${VENV_DIR}"
+          python -m venv "${VENV_DIR}"
+          "${VENV_DIR}/bin/python" -m pip install --no-deps --no-index "${WHEEL}"
+          rm -rf rust_silicon_shield/target
+          (
+            cd "${RUNNER_TEMP}"
+            "${VENV_DIR}/bin/python" -m tauhaulity doctor --verify-self --strict --json
+          )
+
+      - name: Upload Linux wheel artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pypi-wheel-linux-x86_64
+          path: dist-linux/tauhaulity-*-py3-none-manylinux_*_x86_64.whl
+          if-no-files-found: error
+          retention-days: 7
+
+  publish-pypi:
+    name: Publish wheels to PyPI (OIDC Trusted Publishing)
+    needs: [build-pure-wheel, build-windows-wheel, build-linux-wheel]
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/tauhaulity
+    permissions:
+      id-token: write
+    steps:
+      - name: Download pure-Python wheel
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pypi-wheel-pure
+          path: dist
+
+      - name: Download Windows wheel
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pypi-wheel-win-amd64
+          path: dist
+
+      - name: Download Linux wheel
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pypi-wheel-linux-x86_64
+          path: dist
+
+      - name: Verify wheel set before upload
+        run: |
+          set -euo pipefail
+          ls -la dist/
+          mapfile -t WHLS < <(find dist -maxdepth 1 -type f -name 'tauhaulity-*.whl' | LC_ALL=C sort)
+          test "${#WHLS[@]}" -eq 3
+          mkdir -p .github
+
+      - name: Publish distributions to PyPI
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist/
+          verify-metadata: true
+          print-hash: true
+          attestations: true
