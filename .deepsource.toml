@@ -36,7 +36,7 @@ name = "docker"
 enabled = true
 
   [analyzers.meta]
-  dockerfile_paths = [".clusterfuzzlite/Dockerfile"]
+  dockerfile_paths = ["Dockerfile", ".clusterfuzzlite/Dockerfile"]
 
 [[analyzers]]
 name = "shell"

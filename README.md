@@ -11,13 +11,13 @@
 </div>
 
 <p align="center"><sub><strong>Platform &amp; Tests</strong></sub><br>
-<img alt="Python" src="https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14%20%7C%203.15-3776AB?style=flat-square&logo=python&logoColor=white"> <img alt="Free-threaded" src="https://img.shields.io/badge/free--threaded-3.13t%20%7C%203.14t%20%7C%203.15t-2ea44f?style=flat-square"> <img alt="Rust" src="https://img.shields.io/badge/native--tier-rust%20cdylib-CE422B?style=flat-square&logo=rust&logoColor=white"> <img alt="Runtime dependencies" src="https://img.shields.io/badge/runtime%20deps-zero-2ea44f?style=flat-square"> <img alt="Operating systems" src="https://img.shields.io/badge/operating%20systems-2%20(Windows%20%2B%20Linux)-4c8eda?style=flat-square"> <img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server-0078D6?style=flat-square&logo=windows&logoColor=white"> <img alt="Linux" src="https://img.shields.io/badge/Linux-supported-FCC624?style=flat-square&logo=linux&logoColor=black"> <img alt="WSL2" src="https://img.shields.io/badge/WSL2-Ubuntu%20%7C%20Debian-4c8eda?style=flat-square&logo=linux&logoColor=white"> <img alt="Tests" src="https://img.shields.io/badge/tests-2089%20cases-2ea44f?style=flat-square"> <img alt="Usage corpus" src="https://img.shields.io/badge/usage%20corpus-100%2F100%20journeys-2ea44f?style=flat-square"> <img alt="Red-team corpus" src="https://img.shields.io/badge/red--team%20corpus-100%2F100%20detected-2ea44f?style=flat-square"> <img alt="Runtime corpus" src="https://img.shields.io/badge/runtime%20corpus-30%2F30-2ea44f?style=flat-square"> <img alt="License" src="https://img.shields.io/badge/license-MIT%20%7C%20Apache--2.0-blue?style=flat-square"></p>
+<a href="https://pypi.org/project/tauhaulity/"><img alt="PyPI" src="https://img.shields.io/pypi/v/tauhaulity?style=flat-square&logo=pypi&logoColor=white"></a> <img alt="Python" src="https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14%20%7C%203.15-3776AB?style=flat-square&logo=python&logoColor=white"> <img alt="Free-threaded" src="https://img.shields.io/badge/free--threaded-3.13t%20%7C%203.14t%20%7C%203.15t-2ea44f?style=flat-square"> <img alt="Rust" src="https://img.shields.io/badge/native--tier-rust%20cdylib-CE422B?style=flat-square&logo=rust&logoColor=white"> <img alt="Runtime dependencies" src="https://img.shields.io/badge/runtime%20deps-zero-2ea44f?style=flat-square"> <img alt="Operating systems" src="https://img.shields.io/badge/operating%20systems-2%20(Windows%20%2B%20Linux)-4c8eda?style=flat-square"> <img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server-0078D6?style=flat-square&logo=windows&logoColor=white"> <img alt="Linux" src="https://img.shields.io/badge/Linux-supported-FCC624?style=flat-square&logo=linux&logoColor=black"> <img alt="WSL2" src="https://img.shields.io/badge/WSL2-Ubuntu%20%7C%20Debian-4c8eda?style=flat-square&logo=linux&logoColor=white"> <img alt="Tests" src="https://img.shields.io/badge/tests-2089%20cases-2ea44f?style=flat-square"> <img alt="Usage corpus" src="https://img.shields.io/badge/usage%20corpus-100%2F100%20journeys-2ea44f?style=flat-square"> <img alt="Red-team corpus" src="https://img.shields.io/badge/red--team%20corpus-100%2F100%20detected-2ea44f?style=flat-square"> <img alt="Runtime corpus" src="https://img.shields.io/badge/runtime%20corpus-30%2F30-2ea44f?style=flat-square"> <img alt="License" src="https://img.shields.io/badge/license-MIT%20%7C%20Apache--2.0-blue?style=flat-square"></p>
 
 <p align="center"><sub><strong>Threat Intel &amp; Privacy</strong></sub><br>
 <a href="https://osv.dev"><img alt="OSV" src="https://img.shields.io/badge/dependency%20advisories-OSV-4285F4?style=flat-square&logo=google&logoColor=white"></a> <a href="https://github.com/ossf/malicious-packages"><img alt="OpenSSF malicious packages" src="https://img.shields.io/badge/threat%20feed-OpenSSF%20malicious--packages-2ea44f?style=flat-square&logo=openssf&logoColor=white"></a> <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog"><img alt="CISA KEV" src="https://img.shields.io/badge/threat%20intel-CISA%20KEV%202026.11.06-1f6feb?style=flat-square"></a> <a href="#how-much-protection-does-this-actually-give"><img alt="Measured detection and prevention" src="https://img.shields.io/badge/measured-26%20attack%20scenarios-ffd166?style=flat-square"></a> <img alt="Offline" src="https://img.shields.io/badge/network-optional%20by%20design-2ea44f?style=flat-square"> <img alt="Telemetry" src="https://img.shields.io/badge/telemetry-none-2ea44f?style=flat-square"> <img alt="MITRE ATT&CK" src="https://img.shields.io/badge/framework-MITRE%20ATT%26CK%20%2B%20OWASP%20Top%2010-8b949e?style=flat-square"></p>
 
 <p align="center"><sub><strong>CI &amp; Security Checks</strong></sub><br>
-<a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/ci.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/codeql.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/osv.yml"><img alt="OSV Scanner" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/osv.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/security.yml"><img alt="Security lint" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/security.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/cflite.yml"><img alt="ClusterFuzzLite" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/cflite.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/sanitizers.yml"><img alt="Rust Sanitizers" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/sanitizers.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/scorecard.yml"><img alt="OpenSSF Scorecard Workflow" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/scorecard.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/sonarcloud.yml"><img alt="SonarQube Cloud Workflow" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/sonarcloud.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/codacy.yml"><img alt="Codacy Security Scan Workflow" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/codacy.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/msdo.yml"><img alt="Microsoft Security DevOps" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/msdo.yml/badge.svg?branch=main"></a></p>
+<a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/ci.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/codeql.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/osv.yml"><img alt="OSV Scanner" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/osv.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/security.yml"><img alt="Security lint" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/security.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/cflite.yml"><img alt="ClusterFuzzLite" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/cflite.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/sanitizers.yml"><img alt="Rust Sanitizers" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/sanitizers.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/scorecard.yml"><img alt="OpenSSF Scorecard Workflow" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/scorecard.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/sonarcloud.yml"><img alt="SonarQube Cloud Workflow" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/sonarcloud.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/codacy.yml"><img alt="Codacy Security Scan Workflow" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/codacy.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/msdo.yml"><img alt="Microsoft Security DevOps" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/msdo.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/publish-pypi.yml"><img alt="Publish to PyPI" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/publish-pypi.yml/badge.svg?branch=main"></a></p>
 
 <p align="center"><sub><strong>Trust, Compliance &amp; Review</strong></sub><br>
 <a href="https://www.bestpractices.dev/projects/17882"><img alt="OpenSSF Best Practices" src="https://www.bestpractices.dev/projects/17882/badge"></a> <a href="https://scorecard.dev/viewer/?uri=github.com/xTanTHaix/TAUHAULITY"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/xTanTHaix/TAUHAULITY/badge?style=flat-square"></a> <a href="https://api.reuse.software/info/github.com/xTanTHaix/TAUHAULITY"><img alt="REUSE status" src="https://api.reuse.software/badge/github.com/xTanTHaix/TAUHAULITY"></a> <a href="SECURITY.md"><img alt="Security Policy" src="https://img.shields.io/badge/SECURITY.md-PVDP%20Enabled-2ea44f?style=flat-square"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/attestations"><img alt="SLSA Provenance" src="https://img.shields.io/badge/provenance-SLSA%20%2B%20SBOM-1f6feb?style=flat-square"></a> <a href="https://coderabbit.ai"><img alt="CodeRabbit Pull Request Reviews" src="https://img.shields.io/badge/CodeRabbit-PR%20Reviews-FF570A?style=flat-square"></a> <a href="https://www.qodo.ai"><img alt="Qodo Pull Request Reviews" src="https://img.shields.io/badge/Qodo-PR%20Reviews-7962FF?style=flat-square"></a> <a href="https://app.codacy.com/gh/xTanTHaix/TAUHAULITY/dashboard"><img alt="Codacy Badge" src="https://app.codacy.com/project/badge/Grade/ee43209076314649adf99c70799b2005"></a> <a href="https://sonarcloud.io/summary/new_code?id=xTanTHaix_TAUHAULITY"><img alt="SonarCloud Quality Gate" src="https://sonarcloud.io/api/project_badges/measure?project=xTanTHaix_TAUHAULITY&amp;metric=alert_status"></a> <a href="https://sonarcloud.io/component_measures?id=xTanTHaix_TAUHAULITY&amp;metric=coverage"><img alt="SonarCloud Coverage" src="https://sonarcloud.io/api/project_badges/measure?project=xTanTHaix_TAUHAULITY&amp;metric=coverage"></a> <a href="https://app.deepsource.com/gh/xTanTHaix/TAUHAULITY/"><img alt="DeepSource" src="https://app.deepsource.com/gh/xTanTHaix/TAUHAULITY.svg/?label=active+issues&amp;show_trend=true"></a></p>
@@ -71,7 +71,22 @@
 <a id="start-in-60-seconds"></a>
 ## ⚡ Start in 60 seconds
 
-### Route A: single file, no install (download from GitHub Releases or build locally)
+### Route A: install from PyPI (recommended, includes prebuilt Rust silicon core on Windows/Linux)
+
+```console
+python -m pip install tauhaulity
+tauhaulity setup .
+tauhaulity
+```
+
+```console
+# or an isolated CLI install with pipx:
+pipx install tauhaulity
+```
+
+Published on [PyPI (`tauhaulity`)](https://pypi.org/project/tauhaulity/) via OIDC Trusted Publishing with PEP 740 Sigstore attestations, shipping self-sealed native wheels (`win_amd64` and `manylinux_2_35_x86_64`) plus a universal pure-Python fallback (`py3-none-any`).
+
+### Route B: single file, no install (download from GitHub Releases or build locally)
 
 ```console
 # Download tauhaulity.pyz from https://github.com/xTanTHaix/TAUHAULITY/releases/latest
@@ -82,7 +97,7 @@ python tauhaulity.pyz
 
 The zipapp is a single ~704 KB self-sealed file built reproducibly from source; it runs on any CPython 3.12+ without a virtual environment, a package manager or network access.
 
-### Route B: install the wheel (from GitHub Releases or local build)
+### Route C: build the wheel locally or run from the checkout
 
 Release artifacts are built reproducibly in CI and published on [GitHub Releases](https://github.com/xTanTHaix/TAUHAULITY/releases/latest) (not committed to git; `dist/` is gitignored). To build locally without a build backend:
 
@@ -94,22 +109,23 @@ tauhaulity
 ```
 
 ```console
-# an isolated install, if you prefer one:
-pipx install dist/tauhaulity-0.6.5-py3-none-any.whl
+# or run directly from a repository checkout:
+python -m tauhaulity setup
+python -m tauhaulity
 ```
 
 GitHub Releases also attach prebuilt, self-sealed platform wheels (`win_amd64` and verified-glibc `manylinux_2_X_x86_64`) bundling `tauhaulity_silicon_shield` without requiring Rust locally, alongside Sigstore SLSA Build Provenance attestations and CycloneDX 1.5 SBOMs.
 
 `dist/SHA256SUMS` covers the wheel, zipapp and CycloneDX 1.5 SBOM (`dist/sbom.cdx.json`), and `tests/test_release_artifacts.py` re-verifies bit-for-bit reproducibility, every PEP 427 RECORD digest, the embedded `self_guard` manifest, `doctor --verify-self --strict`, and an end-to-end zipapp scan on each run.
 
-### Route C: run from the checkout
+### Route D: run in a hardened container (local Docker build or GHCR)
 
 ```console
-python -m tauhaulity setup
-python -m tauhaulity
+docker build -t tauhaulity:local .
+docker run --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges:true -v "$PWD:/work:ro" tauhaulity:local audit /work --no-repro
 ```
 
-All three routes run identical code. The only difference is how the command is invoked.
+All four routes run identical code. The only difference is how the command is invoked.
 
 ---
 
