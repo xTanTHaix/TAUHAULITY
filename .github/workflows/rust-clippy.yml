@@ -18,6 +18,9 @@ on:
   schedule:
     - cron: '42 5 * * 4'
 
+permissions:
+  contents: read
+
 jobs:
   rust-clippy-analyze:
     name: Run rust-clippy analyzing
@@ -44,6 +47,7 @@ jobs:
       - name: Run rust-clippy
         run:
           cargo clippy
+          --manifest-path rust_silicon_shield/Cargo.toml
           --all-features
           --message-format=json | clippy-sarif | tee rust-clippy-results.sarif | sarif-fmt
         continue-on-error: true
