@@ -1,0 +1,7 @@
+# ClusterFuzzLite builds from the repository root with its own Dockerfile.
+**
+!.clusterfuzzlite/build.sh
+!rust_silicon_shield/
+!rust_silicon_shield/**
+rust_silicon_shield/target
+rust_silicon_shield/fuzz/target
