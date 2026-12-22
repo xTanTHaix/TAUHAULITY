@@ -76,11 +76,22 @@ def _load_manifest_module() -> tuple[str, Callable[..., bytes]]:
 
 MANIFEST_FILENAME, _BUILD_CANONICAL_MANIFEST = _load_manifest_module()
 
+REPO_RAW_BASE_URL: Final[str] = "https://raw.githubusercontent.com/xTanTHaix/TAUHAULITY/main"
+REPO_BLOB_BASE_URL: Final[str] = "https://github.com/xTanTHaix/TAUHAULITY/blob/main"
+
 METADATA_TEMPLATE: Final[str] = """Metadata-Version: 2.1
 Name: tauhaulity
 Version: {version}
 Summary: 12-pillar project safety scan with containment, OSV advisories, quarantine, undo net and dossier exporter
+Home-page: https://github.com/xTanTHaix/TAUHAULITY
+Author: Tauhaulity contributors
 License: MIT
+Keywords: security,supply-chain,static-analysis,ransomware,developer-tools
+Project-URL: Homepage, https://github.com/xTanTHaix/TAUHAULITY
+Project-URL: Repository, https://github.com/xTanTHaix/TAUHAULITY
+Project-URL: Issues, https://github.com/xTanTHaix/TAUHAULITY/issues
+Project-URL: Changelog, https://github.com/xTanTHaix/TAUHAULITY/blob/main/CHANGELOG.md
+Project-URL: Security, https://github.com/xTanTHaix/TAUHAULITY/blob/main/SECURITY.md
 Requires-Python: >=3.12
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
@@ -90,10 +101,18 @@ Classifier: Programming Language :: Rust
 Classifier: License :: OSI Approved :: MIT License
 Classifier: Operating System :: Microsoft :: Windows
 Classifier: Operating System :: POSIX :: Linux
-Description-Content-Type: text/markdown
+Description-Content-Type: text/markdown; charset=UTF-8; variant=GFM
 
 {description}
 """
+
+
+def _rewrite_readme_for_pypi(readme_text: str) -> str:
+    """Convert repository-relative asset and doc links to absolute GitHub URLs for PyPI rendering."""
+
+    rewritten = readme_text.replace('src="docs/', f'src="{REPO_RAW_BASE_URL}/docs/')
+    rewritten = rewritten.replace('href="SECURITY.md"', f'href="{REPO_BLOB_BASE_URL}/SECURITY.md"')
+    return rewritten
 
 WHEEL_TEMPLATE: Final[str] = """Wheel-Version: 1.0
 Generator: tauhaulity.build_release
@@ -329,7 +348,7 @@ def build_wheel(
         is_purelib = "true"
 
     dist_info = f"tauhaulity-{version}.dist-info"
-    description = (ROOT / "README.md").read_text(encoding="utf-8")
+    description = _rewrite_readme_for_pypi((ROOT / "README.md").read_text(encoding="utf-8"))
     metadata = METADATA_TEMPLATE.format(version=version, description=description).encode("utf-8")
     wheel_meta = WHEEL_TEMPLATE.format(is_purelib=is_purelib, tag=wheel_tag).encode("utf-8")
     entry_points = ("[console_scripts]\n" + ENTRY_POINT + "\n").encode("utf-8")
