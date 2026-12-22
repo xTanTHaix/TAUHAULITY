@@ -51,3 +51,4 @@ def test_publish_ghcr_workflow_is_sha_pinned_and_lowercase() -> None:
     assert "threat%20intel-CISA%20KEV-1f6feb" in readme
     assert "CISA%20KEV%202026.11.06" not in readme
     assert "tauhaulity feed refresh" in readme
+    assert "do not fetch or age-check the CISA KEV catalogue itself" in readme
