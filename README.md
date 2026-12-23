@@ -133,7 +133,7 @@ docker build -t tauhaulity:local .
 docker run --rm --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m --cap-drop=ALL --security-opt=no-new-privileges:true -v "$PWD:/work:ro" tauhaulity:local audit /work --no-repro --out /tmp --json
 ```
 
-Published on [GitHub Packages (`ghcr.io/xtanthaix/tauhaulity`)](https://github.com/users/xTanTHaix/packages/container/package/tauhaulity) as a non-root (`UID 10001`), digest-pinned image with SPDX SBOM and Sigstore SLSA Build Provenance attestations.
+Published on [GitHub Packages (`ghcr.io/xtanthaix/tauhaulity`)](https://github.com/users/xTanTHaix/packages/container/package/tauhaulity) as a non-root (`UID 10001`) image built from digest-pinned base images, with SPDX SBOM and Sigstore SLSA Build Provenance attestations. Note that `:latest` is a mutable tag for convenience; for immutable reproducibility, pull and run by explicit `@sha256:<digest>` from the Packages page (or pin a version tag such as `:0.6.5`).
 
 To persist the generated dossier files (`md`/`txt`/`json`) on the host, bind-mount a writable output directory (writable by container UID `10001`) at `/out` and pass `--out /out`.
 
