@@ -52,3 +52,5 @@ def test_publish_ghcr_workflow_is_sha_pinned_and_lowercase() -> None:
     assert "CISA%20KEV%202026.11.06" not in readme
     assert "tauhaulity feed refresh" in readme
     assert "do not fetch or age-check the CISA KEV catalogue itself" in readme
+    assert "actions/workflows/publish-ghcr.yml/badge.svg?branch=main" in readme
+    assert "docker pull ghcr.io/xtanthaix/tauhaulity:latest" in readme
