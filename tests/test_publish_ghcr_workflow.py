@@ -54,3 +54,5 @@ def test_publish_ghcr_workflow_is_sha_pinned_and_lowercase() -> None:
     assert "do not fetch or age-check the CISA KEV catalogue itself" in readme
     assert "actions/workflows/publish-ghcr.yml/badge.svg?branch=main" in readme
     assert "docker pull ghcr.io/xtanthaix/tauhaulity:latest" in readme
+    assert "built from digest-pinned base images" in readme
+    assert "@sha256:<digest>" in readme
