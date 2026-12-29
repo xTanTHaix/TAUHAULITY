@@ -203,7 +203,7 @@ class TokenBucket:
         if elapsed < 0.0:
             self._updated = now
             return
-        if elapsed == 0.0:
+        if elapsed <= 0.0:
             return
         self._tokens = min(self._capacity, self._tokens + elapsed * self._rate)
         self._updated = now

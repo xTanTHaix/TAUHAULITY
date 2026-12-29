@@ -182,7 +182,7 @@ class OverlapArbiter:
             state.disposition = DISPOSITION_STANDBY_FALLBACK
             return
         state.disposition = DISPOSITION_ACTIVE_FALLBACK
-        if state.promoted_at == 0.0:
+        if state.promoted_at <= 0.0:
             state.promoted_at = now
 
     def _resolve_enabled(self, config: RealtimeConfig) -> tuple[str, ...]:
