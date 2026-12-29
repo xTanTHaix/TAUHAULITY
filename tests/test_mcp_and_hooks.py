@@ -118,6 +118,9 @@ def test_mcp_server_tools_resources_and_both_framings(tmp_path: Path) -> None:
         "tauhaulity_bridge_health",
         "tauhaulity_verify_dossier",
         "tauhaulity_engine_info",
+        "tauhaulity_realtime_scan",
+        "tauhaulity_realtime_health",
+        "tauhaulity_realtime_definitions",
         "tauhaulity_panel",
     }
     panel_spec = next(t for t in tools if t["name"] == "tauhaulity_panel")

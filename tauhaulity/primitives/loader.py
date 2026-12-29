@@ -98,6 +98,41 @@ _ENTROPY_VECTORS: Final[tuple[bytes, ...]] = (
 
 _ENGINE_LOCK: Final[threading.Lock] = threading.Lock()
 
+#: Native triage summary layout. Mirrors `rust_silicon_shield/src/triage.rs`
+#: field for field; `triage.rs` constants are the source of truth and the parity
+#: check below fails loudly if the two ever diverge.
+_TRIAGE_SCHEMA: Final[int] = 1
+_TRIAGE_DIGEST_SIZE: Final[int] = 32
+_TRIAGE_WINDOW_BYTES: Final[int] = 4096
+
+
+class TriageSummary(ctypes.Structure):
+    """Python mirror of the native `TriageSummary` struct.
+
+    Field order and widths must match the Rust definition exactly; the parity
+    vectors in ``_verify_parity`` compare the whole struct, so a layout drift
+    rejects the library instead of silently reading a shifted field.
+    """
+
+    _fields_ = [
+        ("schema", ctypes.c_uint32),
+        ("flags", ctypes.c_uint32),
+        ("length", ctypes.c_uint64),
+        ("crc64", ctypes.c_uint64),
+        ("entropy", ctypes.c_double),
+        ("max_window_entropy", ctypes.c_double),
+        ("distinct_bytes", ctypes.c_uint32),
+        ("high_entropy_windows", ctypes.c_uint32),
+        ("digest", ctypes.c_uint8 * _TRIAGE_DIGEST_SIZE),
+    ]
+
+    @property
+    def digest_bytes(self) -> bytes:
+        """Return the SHA-256 field as an immutable digest."""
+
+        return bytes(self.digest)
+
+
 
 @dataclass(frozen=True, slots=True)
 class PortEntry:
@@ -510,6 +545,16 @@ def _configure_symbols(lib: Any) -> None:
     if core_sym is not None:
         core_sym.argtypes = []
         core_sym.restype = ctypes.c_int
+    for triage_name in ("tauhaulity_triage_buffer", "tauhaulity_triage_buffer_fast"):
+        triage_sym = getattr(lib, triage_name, None)
+        if triage_sym is not None:
+            triage_sym.argtypes = [
+                ctypes.c_void_p,
+                ctypes.c_size_t,
+                ctypes.c_size_t,
+                ctypes.POINTER(TriageSummary),
+            ]
+            triage_sym.restype = ctypes.c_int
 
 
 def _load_library(path: Path) -> tuple[Any, str]:
@@ -574,6 +619,42 @@ def _verify_parity(lib: Any, path: Path) -> None:
                 f"{path.name}: entropy mismatch on a {len(payload)} byte vector "
                 f"({measured!r} vs {expected!r})"
             )
+    triage_symbol = getattr(lib, "tauhaulity_triage_buffer", None)
+    if triage_symbol is not None:
+        summary = TriageSummary()
+        for payload in _ENTROPY_VECTORS:
+            status = int(
+                triage_symbol(
+                    payload,
+                    len(payload),
+                    _TRIAGE_WINDOW_BYTES,
+                    ctypes.byref(summary),
+                )
+            )
+            if status != 0:
+                raise _NativeRejected(f"{path.name}: triage returned status {status}")
+            if summary.schema != _TRIAGE_SCHEMA:
+                raise _NativeRejected(
+                    f"{path.name}: triage schema {summary.schema} != {_TRIAGE_SCHEMA}"
+                )
+            if summary.length != len(payload):
+                raise _NativeRejected(
+                    f"{path.name}: triage length {summary.length} != {len(payload)}"
+                )
+            if summary.digest_bytes != hashlib.sha256(payload).digest():
+                raise _NativeRejected(
+                    f"{path.name}: triage digest mismatch on a {len(payload)} byte vector"
+                )
+            if (summary.crc64 & _MASK64) != (int(_python_crc64(payload)) & _MASK64):
+                raise _NativeRejected(
+                    f"{path.name}: triage checksum mismatch on a {len(payload)} byte vector"
+                )
+            expected_entropy = float(_python_entropy(payload))
+            if math.isnan(summary.entropy) or abs(summary.entropy - expected_entropy) > _ENTROPY_TOLERANCE:
+                raise _NativeRejected(
+                    f"{path.name}: triage entropy mismatch on a {len(payload)} byte vector "
+                    f"({summary.entropy!r} vs {expected_entropy!r})"
+                )
     previous = int(lib.tauhaulity_qpc())
     for _ in range(32):
         current = int(lib.tauhaulity_qpc())
@@ -930,6 +1011,67 @@ class ShieldEngine:
             except Exception as exc:
                 self._downgrade(f"native shannon failed: {type(exc).__name__}: {exc}")
         return float(_python_entropy(payload))
+
+    def triage_buffer(
+        self,
+        data: bytes,
+        *,
+        block_size: int = _TRIAGE_WINDOW_BYTES,
+        with_digest: bool = True,
+    ) -> TriageSummary | None:
+        """Triage one buffer in a single native pass.
+
+        Returns the digest, checksum, overall and windowed entropy, distinct byte
+        count and the structural flag bitmask in one call. The real-time engine
+        uses this instead of four separate passes because a filesystem storm
+        makes per-file overhead the dominant cost.
+
+        Parameters:
+            data: Bytes-like payload.
+            block_size: Entropy window in bytes; zero selects the native default.
+            with_digest: When False the digest field comes back all zeros and the
+                native pass skips SHA-256. The crate's dependency free digest runs
+                at a quarter of the OpenSSL rate hashlib delivers, so a caller
+                that hashes with hashlib anyway should ask for the fast pass.
+
+        Returns:
+            A populated TriageSummary, or None when the native tier is unavailable
+            or the call failed. None is not an error: the caller falls back to the
+            pure Python primitives and records the tier in its own health snapshot.
+
+        Raises:
+            TypeError: When data does not support the buffer protocol.
+            ValueError: When block_size is negative.
+        """
+
+        payload = _as_bytes(data)
+        lib = self._lib
+        if lib is None:
+            return None
+        symbol_name = "tauhaulity_triage_buffer" if with_digest else "tauhaulity_triage_buffer_fast"
+        symbol = getattr(lib, symbol_name, None)
+        if symbol is None or len(payload) > MAX_FFI_BUFFER_BYTES:
+            return None
+        if block_size < 0:
+            raise ValueError("block_size must not be negative")
+        try:
+            summary = TriageSummary()
+            status = int(symbol(payload, len(payload), block_size, ctypes.byref(summary)))
+            if status != 0:
+                self._downgrade(f"native triage returned status {status}")
+                return None
+            if summary.schema != _TRIAGE_SCHEMA:
+                self._downgrade(f"native triage schema {summary.schema} is not supported")
+                return None
+            if summary.length != len(payload):
+                self._downgrade(
+                    f"native triage measured {summary.length} of {len(payload)} bytes"
+                )
+                return None
+            return summary
+        except Exception as exc:  # foreign call failures are not all OSError
+            self._downgrade(f"native triage failed: {type(exc).__name__}: {exc}")
+            return None
 
     def qpc(self) -> int:
         """Return a monotonically non-decreasing counter value.

@@ -184,9 +184,9 @@ def test_help_tiers_and_exact_command_counts(capsys: pytest.CaptureFixture[str])
     actions = [action for action in parser._actions if action.dest == "command"]
     assert actions
     choices = set(actions[0].choices or {})
-    assert len(choices) == 30
+    assert len(choices) == 31
     assert len(cli.EVERYDAY_COMMANDS) == 4
-    assert len(cli.ADVANCED_COMMANDS) == 26
+    assert len(cli.ADVANCED_COMMANDS) == 27
     assert set(cli.EVERYDAY_COMMANDS).isdisjoint(set(cli.ADVANCED_COMMANDS))
     assert set(cli.EVERYDAY_COMMANDS) | set(cli.ADVANCED_COMMANDS) == choices
 
@@ -197,14 +197,14 @@ def test_help_tiers_and_exact_command_counts(capsys: pytest.CaptureFixture[str])
     for cmd in cli.EVERYDAY_COMMANDS:
         assert cmd in short_out
     assert "--help-all" in short_out
-    assert "26" in short_out
+    assert "27" in short_out
 
     with pytest.raises(SystemExit) as all_exc:
         cli.main(["--help-all"])
     assert all_exc.value.code == 0
     all_out = capsys.readouterr().out
     assert "Everyday Commands (4)" in all_out
-    assert "Advanced & Forensic Commands (26)" in all_out
+    assert "Advanced & Forensic Commands (27)" in all_out
     for cmd in choices:
         assert cmd in all_out
 

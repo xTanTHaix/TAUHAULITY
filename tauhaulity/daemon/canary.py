@@ -45,7 +45,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable, Iterator, Sequence
 
-from tauhaulity.core.entropy import shannon_entropy
+from tauhaulity.core.entropy import fast_shannon_entropy
 from tauhaulity.core.fs_guard import is_safe_contained, safe_resolve_dir, safe_walk_entries
 
 _MAX_CANDIDATES = 24
@@ -158,7 +158,7 @@ def _fingerprint(path: Path) -> _State:
         len(payload),
         int(info.st_mtime_ns),
         hashlib.sha256(payload).hexdigest(),
-        shannon_entropy(payload[:4096]),
+        fast_shannon_entropy(payload[:4096]),
     )
 
 
@@ -947,12 +947,26 @@ def _policy_ignored(root: Path) -> "Callable[[str], bool]":
     return ignored
 
 
-def _farm_directories(root: Path, is_ignored: "Callable[[str], bool]") -> list[Path]:
+def _farm_directories(
+    root: Path,
+    is_ignored: "Callable[[str], bool]",
+    *,
+    allow_empty_roots: bool = False,
+) -> list[Path]:
     """Return the real source directories the farm may place a decoy in.
 
     A directory is eligible when it exists, is not a skipped or ignored path, and
     already contains at least one regular file that is not a decoy. That keeps the
     farm in directories a traversal will reach early and out of empty scaffolding.
+
+    Parameters:
+        root: Project root the farm deploys into.
+        is_ignored: Policy predicate that rejects a relative directory.
+        allow_empty_roots: When True, a directory with no regular file of its own
+            is still eligible. Dedicated trap roots are created empty by design,
+            and a farm that needs a pre-existing file in them can never plant the
+            decoy that would catch the first traversal. The default stays False so
+            an ordinary project keeps decoys only beside real source.
     """
 
     root_resolved = safe_resolve_dir(root)
@@ -970,7 +984,7 @@ def _farm_directories(root: Path, is_ignored: "Callable[[str], bool]") -> list[P
         max_depth=_FARM_MAX_DEPTH,
         dir_predicate=_allow_dir,
     ):
-        if safe_files:
+        if safe_files or allow_empty_roots:
             rel = base.relative_to(root_resolved)
             directories.append(root if rel == Path(".") else root / rel)
     return directories
@@ -1079,6 +1093,7 @@ def deploy_canary_farm(
     per_directory: int = 1,
     max_files: int = 40,
     kinds: Sequence[str] | None = None,
+    allow_empty_roots: bool = False,
 ) -> CanaryFarmReport:
     """Plant deterministic decoy files across the real source directories.
 
@@ -1091,6 +1106,10 @@ def deploy_canary_farm(
         per_directory: Decoys per eligible directory; must be positive.
         max_files: Hard cap on decoys in the whole tree; must be positive.
         kinds: Decoy families to use; None uses FARM_KINDS.
+        allow_empty_roots: When True, a directory that holds no regular file of
+            its own still receives a decoy. Use this for dedicated trap roots,
+            which exist only to be traversed by an intruder. The default False
+            preserves the existing behaviour of placing decoys beside real source.
 
     Returns:
         A report with the deployed records, the skipped directories, the manifest
@@ -1119,7 +1138,9 @@ def deploy_canary_farm(
     deployed: list[CanaryFarmRecord] = []
     skipped: list[str] = []
 
-    for directory in _farm_directories(root_path, is_ignored):
+    for directory in _farm_directories(
+        root_path, is_ignored, allow_empty_roots=bool(allow_empty_roots)
+    ):
         if len(deployed) >= int(max_files):
             break
         rel_dir = _relative_posix(root_path, directory)
@@ -1336,6 +1357,35 @@ def remove_canary_farm(root: Path) -> int:
     except OSError:
         pass
     return removed
+
+
+def is_canary_path(path: Path) -> bool:
+    """Return True when `path` matches a deployed canary farm record.
+
+    Walks upward from the target directory looking for a farm manifest so hosts
+    can classify a bare path notification without supplying a project root.
+    """
+
+    try:
+        candidate = _abspath(Path(path))
+    except (OSError, ValueError):
+        return False
+    probe = candidate.parent
+    for _ in range(8):
+        if farm_manifest_path(probe).is_file():
+            records = load_canary_farm(probe)
+            if not records:
+                return False
+            try:
+                rel = candidate.relative_to(_abspath(probe)).as_posix()
+            except ValueError:
+                return False
+            return any(record.rel_path == rel for record in records)
+        parent = probe.parent
+        if parent == probe:
+            break
+        probe = parent
+    return False
 
 
 def canary_farm_status(root: Path) -> str:

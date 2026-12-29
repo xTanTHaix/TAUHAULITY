@@ -40,6 +40,10 @@ DEFAULT_MIN_LENGTH = 16
 def shannon_entropy(data: bytes) -> float:
     """Return the Shannon entropy of a byte string in bits per byte.
 
+    This is the reference implementation. The native engine imports it to verify
+    parity at load time, so it must stay pure Python and must never call back into
+    the engine; use :func:`fast_shannon_entropy` on a hot path instead.
+
     Parameters:
         data: Raw bytes to measure.
 
@@ -59,8 +63,41 @@ def shannon_entropy(data: bytes) -> float:
     return 0.0 if value < 0.0 else value
 
 
+def fast_shannon_entropy(data: bytes) -> float:
+    """Return entropy through the fastest verified tier available.
+
+    The native core computes the same value roughly an order of magnitude faster
+    than the pure Python reference, which is what makes a 24/7 watcher affordable.
+    The loader is imported lazily because it imports this module for its own
+    parity reference; a module level import would close that cycle. Any failure
+    degrades to the reference implementation, so a host without a native library
+    keeps identical verdicts at a lower rate.
+
+    Parameters:
+        data: Raw bytes to measure.
+
+    Returns:
+        Entropy in the range zero to eight, identical to :func:`shannon_entropy`
+        within the parity tolerance the loader enforces at load time.
+    """
+
+    if not data:
+        return 0.0
+    try:
+        import importlib
+
+        loader = importlib.import_module("tauhaulity.primitives.loader")
+        return float(loader.get_engine().shannon(data))
+    except (ImportError, OSError, RuntimeError, ValueError, TypeError):
+        return shannon_entropy(data)
+
+
 def block_entropies(data: bytes, block_size: int = 4096) -> list[float]:
     """Return per block entropy for a buffer.
+
+    Uses the fastest verified tier per block. The native triage call could
+    produce the same maximum in one pass, but callers here need every block value
+    (the radar reports the block index), so the per block measurement stays.
 
     Parameters:
         data: Buffer to segment.
@@ -72,13 +109,16 @@ def block_entropies(data: bytes, block_size: int = 4096) -> list[float]:
 
     if block_size <= 0:
         raise ValueError("block_size must be positive")
-    return [shannon_entropy(data[offset : offset + block_size]) for offset in range(0, len(data), block_size)]
+    return [
+        fast_shannon_entropy(data[offset : offset + block_size])
+        for offset in range(0, len(data), block_size)
+    ]
 
 
 def is_high_entropy(data: bytes, threshold: float = DEFAULT_HIGH_ENTROPY) -> bool:
     """Return True when the payload is denser than the threshold allows."""
 
-    return shannon_entropy(data) >= threshold
+    return fast_shannon_entropy(data) >= threshold
 
 
 def looks_like_base64(text: str, minimum: int = 32) -> bool:

@@ -286,6 +286,15 @@ def test_concurrent_scans_do_not_corrupt_each_other(tmp_path: Path) -> None:
     assert len(set(outcomes)) == 1
 
 
+#: Repository directories that hold local, git-excluded planning notes rather
+#: than shipped sources or documentation. `md/` is listed in `.git/info/exclude`
+#: so its contents never reach a wheel, sdist or release artifact; scanning it
+#: would fail the gate on private authoring files that this repository does not
+#: publish. Keep this set minimal and justified: anything reachable from a
+#: published artifact must stay inside the Latin-script guarantee.
+_NON_SHIPPED_DOC_DIRS: frozenset[str] = frozenset({"md"})
+
+
 def test_sources_and_docs_are_latin_script_only() -> None:
     root = Path(__file__).resolve().parents[1]
     ranges = ((0x0E00, 0x0E80), (0xAC00, 0xD7A4), (0x4E00, 0x9FFF))
@@ -297,6 +306,8 @@ def test_sources_and_docs_are_latin_script_only() -> None:
         if "__pycache__" in rel_parts or any(
             part.startswith(".") and part != ".github" for part in rel_parts[:-1]
         ):
+            continue
+        if rel_parts and rel_parts[0] in _NON_SHIPPED_DOC_DIRS:
             continue
         text = path.read_text(encoding="utf-8", errors="ignore")
         if any(any(low <= ord(char) < high for low, high in ranges) for char in text):

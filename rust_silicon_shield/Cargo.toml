@@ -1,9 +1,9 @@
 [package]
 name = "tauhaulity_silicon_shield"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 rust-version = "1.74"
-description = "Zero-crate native core for TAUHAULITY: SHA-256, reflected CRC-64, Shannon entropy and a monotonic hardware counter behind a C ABI"
+description = "Zero-crate native core for TAUHAULITY: SHA-256, reflected CRC-64, Shannon entropy, single-pass buffer triage and a monotonic hardware counter behind a C ABI"
 license = "Apache-2.0 OR MIT"
 publish = false
 

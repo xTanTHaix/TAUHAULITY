@@ -512,14 +512,14 @@ def test_cli_help_tiers_exact_counts_and_worst_case_compact_audit(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Verify 4 Everyday + 26 Advanced = 30 commands and <= 20 lines under worst-case output."""
+    """Verify 4 Everyday + 27 Advanced = 31 commands and <= 20 lines under worst-case output."""
 
     parser = cli.build_parser()
     sub_action = next(a for a in parser._actions if a.dest == "command")
     parser_choices = set(sub_action.choices or {})
     assert len(cli.EVERYDAY_COMMANDS) == 4
-    assert len(cli.ADVANCED_COMMANDS) == 26
-    assert len(parser_choices) == 30
+    assert len(cli.ADVANCED_COMMANDS) == 27
+    assert len(parser_choices) == 31
     assert set(cli.EVERYDAY_COMMANDS).isdisjoint(set(cli.ADVANCED_COMMANDS))
     assert set(cli.EVERYDAY_COMMANDS) | set(cli.ADVANCED_COMMANDS) == parser_choices
     assert set(cli._HANDLERS.keys()) == parser_choices
@@ -529,7 +529,7 @@ def test_cli_help_tiers_exact_counts_and_worst_case_compact_audit(
     assert short_exit.value.code == 0
     short_out = capsys.readouterr().out
     assert "Everyday Commands (4):" in short_out
-    assert "26 additional commands" in short_out
+    assert "27 additional commands" in short_out
     assert "--help-all" in short_out
 
     with pytest.raises(SystemExit) as all_exit:
@@ -537,7 +537,7 @@ def test_cli_help_tiers_exact_counts_and_worst_case_compact_audit(
     assert all_exit.value.code == 0
     all_out = capsys.readouterr().out
     assert "Everyday Commands (4):" in all_out
-    assert "Advanced & Forensic Commands (26):" in all_out
+    assert "Advanced & Forensic Commands (27):" in all_out
     for cmd in parser_choices:
         assert cmd in all_out
 

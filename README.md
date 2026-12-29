@@ -6,21 +6,21 @@
 
 <div align="center">
 
-# The 12-pillar project shield you will actually run every day
+# The 12-pillar Python project shield you will actually run every day
 
 </div>
 
 <p align="center"><sub><strong>Platform &amp; Tests</strong></sub><br>
-<a href="https://pypi.org/project/tauhaulity/"><img alt="PyPI" src="https://img.shields.io/pypi/v/tauhaulity?style=flat-square&logo=pypi&logoColor=white"></a> <img alt="Python" src="https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14%20%7C%203.15-3776AB?style=flat-square&logo=python&logoColor=white"> <img alt="Free-threaded" src="https://img.shields.io/badge/free--threaded-3.13t%20%7C%203.14t%20%7C%203.15t-2ea44f?style=flat-square"> <img alt="Rust" src="https://img.shields.io/badge/native--tier-rust%20cdylib-CE422B?style=flat-square&logo=rust&logoColor=white"> <img alt="Runtime dependencies" src="https://img.shields.io/badge/runtime%20deps-zero-2ea44f?style=flat-square"> <img alt="Operating systems" src="https://img.shields.io/badge/operating%20systems-2%20(Windows%20%2B%20Linux)-4c8eda?style=flat-square"> <img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server-0078D6?style=flat-square&logo=windows&logoColor=white"> <img alt="Linux" src="https://img.shields.io/badge/Linux-supported-FCC624?style=flat-square&logo=linux&logoColor=black"> <img alt="WSL2" src="https://img.shields.io/badge/WSL2-Ubuntu%20%7C%20Debian-4c8eda?style=flat-square&logo=linux&logoColor=white"> <img alt="Tests" src="https://img.shields.io/badge/tests-2089%20cases-2ea44f?style=flat-square"> <img alt="Usage corpus" src="https://img.shields.io/badge/usage%20corpus-100%2F100%20journeys-2ea44f?style=flat-square"> <img alt="Red-team corpus" src="https://img.shields.io/badge/red--team%20corpus-100%2F100%20detected-2ea44f?style=flat-square"> <img alt="Runtime corpus" src="https://img.shields.io/badge/runtime%20corpus-30%2F30-2ea44f?style=flat-square"> <img alt="License" src="https://img.shields.io/badge/license-MIT%20%7C%20Apache--2.0-blue?style=flat-square"></p>
+<a href="https://pypi.org/project/tauhaulity/"><img alt="PyPI" src="https://img.shields.io/pypi/v/tauhaulity?style=flat-square&logo=pypi&logoColor=white"></a> <img alt="Python" src="https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14%20%7C%203.15-3776AB?style=flat-square&logo=python&logoColor=white"> <img alt="Free-threaded" src="https://img.shields.io/badge/free--threaded-3.13t%20%7C%203.14t%20%7C%203.15t-2ea44f?style=flat-square"> <img alt="Rust" src="https://img.shields.io/badge/native--tier-rust%20cdylib-CE422B?style=flat-square&logo=rust&logoColor=white"> <img alt="Runtime dependencies" src="https://img.shields.io/badge/runtime%20deps-zero-2ea44f?style=flat-square"> <img alt="Operating systems" src="https://img.shields.io/badge/operating%20systems-2%20(Windows%20%2B%20Linux)-4c8eda?style=flat-square"> <img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server-0078D6?style=flat-square&logo=windows&logoColor=white"> <img alt="Linux" src="https://img.shields.io/badge/Linux-supported-FCC624?style=flat-square&logo=linux&logoColor=black"> <img alt="WSL2" src="https://img.shields.io/badge/WSL2-Ubuntu%20%7C%20Debian-4c8eda?style=flat-square&logo=linux&logoColor=white"> <img alt="Tests" src="https://img.shields.io/badge/tests-2312%20cases-2ea44f?style=flat-square"> <img alt="Usage corpus" src="https://img.shields.io/badge/usage%20corpus-100%2F100%20journeys-2ea44f?style=flat-square"> <img alt="Red-team corpus" src="https://img.shields.io/badge/red--team%20corpus-100%2F100%20detected-2ea44f?style=flat-square"> <img alt="Runtime corpus" src="https://img.shields.io/badge/runtime%20corpus-30%2F30-2ea44f?style=flat-square"> <img alt="License" src="https://img.shields.io/badge/license-MIT%20%7C%20Apache--2.0-blue?style=flat-square"></p>
 
 <p align="center"><sub><strong>Threat Intel &amp; Privacy</strong></sub><br>
 <a href="https://osv.dev"><img alt="OSV" src="https://img.shields.io/badge/dependency%20advisories-OSV-4285F4?style=flat-square&logo=google&logoColor=white"></a> <a href="https://github.com/ossf/malicious-packages"><img alt="OpenSSF malicious packages" src="https://img.shields.io/badge/threat%20feed-OpenSSF%20malicious--packages-2ea44f?style=flat-square&logo=openssf&logoColor=white"></a> <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog"><img alt="CISA KEV" src="https://img.shields.io/badge/threat%20intel-CISA%20KEV-1f6feb?style=flat-square"></a> <a href="#how-much-protection-does-this-actually-give"><img alt="Measured detection and prevention" src="https://img.shields.io/badge/measured-26%20attack%20scenarios-ffd166?style=flat-square"></a> <img alt="Offline" src="https://img.shields.io/badge/network-optional%20by%20design-2ea44f?style=flat-square"> <img alt="Telemetry" src="https://img.shields.io/badge/telemetry-none-2ea44f?style=flat-square"> <img alt="MITRE ATT&CK" src="https://img.shields.io/badge/framework-MITRE%20ATT%26CK%20%2B%20OWASP%20Top%2010-8b949e?style=flat-square"></p>
 
 <p align="center"><sub><strong>CI &amp; Security Checks</strong></sub><br>
-<a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/ci.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/codeql.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/osv.yml"><img alt="OSV Scanner" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/osv.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/security.yml"><img alt="Security lint" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/security.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/cflite.yml"><img alt="ClusterFuzzLite" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/cflite.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/sanitizers.yml"><img alt="Rust Sanitizers" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/sanitizers.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/scorecard.yml"><img alt="OpenSSF Scorecard Workflow" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/scorecard.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/sonarcloud.yml"><img alt="SonarQube Cloud Workflow" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/sonarcloud.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/codacy.yml"><img alt="Codacy Security Scan Workflow" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/codacy.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/msdo.yml"><img alt="Microsoft Security DevOps" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/msdo.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/publish-pypi.yml"><img alt="Publish to PyPI" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/publish-pypi.yml/badge.svg?branch=main"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/publish-ghcr.yml"><img alt="Publish Docker Image (GHCR)" src="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/publish-ghcr.yml/badge.svg?branch=main"></a></p>
+<a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/xTanTHaix/TAUHAULITY/ci.yml?branch=main&amp;style=flat-square&amp;label=CI"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://img.shields.io/github/actions/workflow/status/xTanTHaix/TAUHAULITY/codeql.yml?branch=main&amp;style=flat-square&amp;label=CodeQL"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/osv.yml"><img alt="OSV Scanner" src="https://img.shields.io/github/actions/workflow/status/xTanTHaix/TAUHAULITY/osv.yml?branch=main&amp;style=flat-square&amp;label=OSV%20Scanner"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/security.yml"><img alt="Security lint" src="https://img.shields.io/github/actions/workflow/status/xTanTHaix/TAUHAULITY/security.yml?branch=main&amp;style=flat-square&amp;label=Security%20lint"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/cflite.yml"><img alt="ClusterFuzzLite" src="https://img.shields.io/github/actions/workflow/status/xTanTHaix/TAUHAULITY/cflite.yml?style=flat-square&amp;label=ClusterFuzzLite"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/sanitizers.yml"><img alt="Rust Sanitizers" src="https://img.shields.io/github/actions/workflow/status/xTanTHaix/TAUHAULITY/sanitizers.yml?branch=main&amp;style=flat-square&amp;label=Rust%20Sanitizers"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/scorecard.yml"><img alt="OpenSSF Scorecard Workflow" src="https://img.shields.io/github/actions/workflow/status/xTanTHaix/TAUHAULITY/scorecard.yml?branch=main&amp;style=flat-square&amp;label=OpenSSF%20Scorecard"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/sonarcloud.yml"><img alt="SonarQube Cloud Workflow" src="https://img.shields.io/github/actions/workflow/status/xTanTHaix/TAUHAULITY/sonarcloud.yml?branch=main&amp;style=flat-square&amp;label=SonarQube%20Cloud"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/codacy.yml"><img alt="Codacy Security Scan Workflow" src="https://img.shields.io/github/actions/workflow/status/xTanTHaix/TAUHAULITY/codacy.yml?branch=main&amp;style=flat-square&amp;label=Codacy%20Scan"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/msdo.yml"><img alt="Microsoft Security DevOps" src="https://img.shields.io/github/actions/workflow/status/xTanTHaix/TAUHAULITY/msdo.yml?branch=main&amp;style=flat-square&amp;label=MSDO"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/publish-pypi.yml"><img alt="Publish to PyPI" src="https://img.shields.io/github/actions/workflow/status/xTanTHaix/TAUHAULITY/publish-pypi.yml?branch=main&amp;style=flat-square&amp;label=Publish%20to%20PyPI"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/actions/workflows/publish-ghcr.yml"><img alt="Publish Docker Image (GHCR)" src="https://img.shields.io/github/actions/workflow/status/xTanTHaix/TAUHAULITY/publish-ghcr.yml?branch=main&amp;style=flat-square&amp;label=Publish%20Docker%20Image%20(GHCR)"></a></p>
 
 <p align="center"><sub><strong>Trust, Compliance &amp; Review</strong></sub><br>
-<a href="https://www.bestpractices.dev/projects/17882"><img alt="OpenSSF Best Practices" src="https://www.bestpractices.dev/projects/17882/badge"></a> <a href="https://scorecard.dev/viewer/?uri=github.com/xTanTHaix/TAUHAULITY"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/xTanTHaix/TAUHAULITY/badge?style=flat-square"></a> <a href="https://api.reuse.software/info/github.com/xTanTHaix/TAUHAULITY"><img alt="REUSE status" src="https://api.reuse.software/badge/github.com/xTanTHaix/TAUHAULITY"></a> <a href="SECURITY.md"><img alt="Security Policy" src="https://img.shields.io/badge/SECURITY.md-PVDP%20Enabled-2ea44f?style=flat-square"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/attestations"><img alt="SLSA Provenance" src="https://img.shields.io/badge/provenance-SLSA%20%2B%20SBOM-1f6feb?style=flat-square"></a> <a href="https://coderabbit.ai"><img alt="CodeRabbit Pull Request Reviews" src="https://img.shields.io/badge/CodeRabbit-PR%20Reviews-FF570A?style=flat-square"></a> <a href="https://www.qodo.ai"><img alt="Qodo Pull Request Reviews" src="https://img.shields.io/badge/Qodo-PR%20Reviews-7962FF?style=flat-square"></a> <a href="https://app.codacy.com/gh/xTanTHaix/TAUHAULITY/dashboard"><img alt="Codacy Badge" src="https://app.codacy.com/project/badge/Grade/ee43209076314649adf99c70799b2005"></a> <a href="https://sonarcloud.io/summary/new_code?id=xTanTHaix_TAUHAULITY"><img alt="SonarCloud Quality Gate" src="https://sonarcloud.io/api/project_badges/measure?project=xTanTHaix_TAUHAULITY&amp;metric=alert_status"></a> <a href="https://sonarcloud.io/component_measures?id=xTanTHaix_TAUHAULITY&amp;metric=coverage"><img alt="SonarCloud Coverage" src="https://sonarcloud.io/api/project_badges/measure?project=xTanTHaix_TAUHAULITY&amp;metric=coverage"></a> <a href="https://sonarcloud.io/summary/new_code?id=xTanTHaix_TAUHAULITY"><img alt="Lines of code" src="https://sonarcloud.io/api/project_badges/measure?project=xTanTHaix_TAUHAULITY&amp;metric=ncloc"></a> <a href="https://app.deepsource.com/gh/xTanTHaix/TAUHAULITY/"><img alt="DeepSource" src="https://app.deepsource.com/gh/xTanTHaix/TAUHAULITY.svg/?label=active+issues&amp;show_trend=true"></a></p>
+<a href="https://www.bestpractices.dev/projects/17882"><img alt="OpenSSF Best Practices" src="https://img.shields.io/cii/level/17882?style=flat-square&amp;label=OpenSSF%20Best%20Practices"></a> <a href="https://scorecard.dev/viewer/?uri=github.com/xTanTHaix/TAUHAULITY"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/xTanTHaix/TAUHAULITY/badge?style=flat-square"></a> <a href="https://api.reuse.software/info/github.com/xTanTHaix/TAUHAULITY"><img alt="REUSE status" src="https://img.shields.io/reuse/compliance/github.com/xTanTHaix/TAUHAULITY?style=flat-square&amp;label=REUSE"></a> <a href="SECURITY.md"><img alt="Security Policy" src="https://img.shields.io/badge/SECURITY.md-PVDP%20Enabled-2ea44f?style=flat-square"></a> <a href="https://github.com/xTanTHaix/TAUHAULITY/attestations"><img alt="SLSA Provenance" src="https://img.shields.io/badge/provenance-SLSA%20%2B%20SBOM-1f6feb?style=flat-square"></a> <a href="https://coderabbit.ai"><img alt="CodeRabbit Pull Request Reviews" src="https://img.shields.io/badge/CodeRabbit-PR%20Reviews-FF570A?style=flat-square"></a> <a href="https://www.qodo.ai"><img alt="Qodo Pull Request Reviews" src="https://img.shields.io/badge/Qodo-PR%20Reviews-7962FF?style=flat-square"></a> <a href="https://app.codacy.com/gh/xTanTHaix/TAUHAULITY/dashboard"><img alt="Codacy Badge" src="https://img.shields.io/codacy/grade/ee43209076314649adf99c70799b2005?style=flat-square&amp;label=Codacy%20grade"></a> <a href="https://sonarcloud.io/summary/new_code?id=xTanTHaix_TAUHAULITY"><img alt="SonarCloud Quality Gate" src="https://img.shields.io/sonar/quality_gate/xTanTHaix_TAUHAULITY?server=https%3A%2F%2Fsonarcloud.io&amp;style=flat-square&amp;label=Quality%20gate"></a> <a href="https://sonarcloud.io/component_measures?id=xTanTHaix_TAUHAULITY&amp;metric=coverage"><img alt="SonarCloud Coverage" src="https://img.shields.io/sonar/coverage/xTanTHaix_TAUHAULITY?server=https%3A%2F%2Fsonarcloud.io&amp;style=flat-square&amp;label=Coverage"></a> <a href="https://sonarcloud.io/summary/new_code?id=xTanTHaix_TAUHAULITY"><img alt="Lines of code" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fsonarcloud.io%2Fapi%2Fmeasures%2Fcomponent%3Fcomponent%3DxTanTHaix_TAUHAULITY%26metricKeys%3Dncloc&amp;query=%24.component.measures%5B0%5D.value&amp;label=Lines%20of%20code&amp;style=flat-square&amp;color=1f6feb"></a> <a href="https://app.deepsource.com/gh/xTanTHaix/TAUHAULITY/"><img alt="DeepSource" src="https://app.deepsource.com/gh/xTanTHaix/TAUHAULITY.svg/?label=active+issues&amp;show_trend=true"></a></p>
 
 <p align="center">
   <sub>Zero third-party runtime dependencies · English-only output · Windows Native + WSL2 Ubuntu/Debian · CPython 3.12 to 3.15 including the free-threaded builds · optional Rust silicon core with a transparent ctypes / pure-Python fallback</sub>
@@ -29,7 +29,7 @@
 ---
 
 > [!IMPORTANT]
-> Tauhaulity is a **daily developer utility**. One command inside a project produces a signed 12-pillar dossier (md, txt, json) plus the side tools developers actually need: undo net, git secret gate, port sweeper, virtual-environment radar, onboarding setup, shell shim, watcher and dossier verification.
+> **FOR PYTHON PROJECTS (CPython 3.12–3.15).** Tauhaulity is a **daily developer security utility built for Python codebases** (with an optional zero-crate Rust native acceleration core). One command inside a Python project produces a signed 12-pillar dossier (md, txt, json) plus the side tools developers actually need: undo net, git secret gate, port sweeper, virtual-environment radar, onboarding setup, shell shim, watcher and dossier verification.
 
 > [!NOTE]
 > Every number in this README was measured on the machine described in **[Verified test matrix](#verified-test-matrix)**. Where a mechanism is a capability report rather than an enforcement hook, it is listed explicitly in **[Enforced vs reported](#enforced-vs-reported)**.
@@ -44,7 +44,7 @@
 | [Start in 60 seconds](#start-in-60-seconds) | Three ways to run it right now |
 | [What one command gives you](#what-one-command-gives-you) | The scan output and the files it writes |
 | [Five-minute setup](#five-minute-setup) | One command that configures a project |
-| [Command reference](#command-reference) | All 30 commands, exit codes, files |
+| [Command reference](#command-reference) | All 31 commands, exit codes, files |
 | [Daily workflows](#daily-workflows) | Copy-paste recipes for each tool |
 | [The 12 pillars](#the-12-pillars) | What each probe measures |
 | [Enforced vs reported](#enforced-vs-reported) | The honesty table |
@@ -95,7 +95,7 @@ python tauhaulity.pyz setup .
 python tauhaulity.pyz
 ```
 
-The zipapp is a single ~704 KB self-sealed file built reproducibly from source; it runs on any CPython 3.12+ without a virtual environment, a package manager or network access.
+The zipapp is a single ~762 KB self-sealed file built reproducibly from source; it runs on any CPython 3.12+ without a virtual environment, a package manager or network access.
 
 ### Route C: build the wheel locally or run from the checkout
 
@@ -103,7 +103,7 @@ Release artifacts are built reproducibly in CI and published on [GitHub Releases
 
 ```console
 python scripts/build_release.py              # rebuilds wheel + zipapp + sbom.cdx.json + SHA256SUMS into dist/
-python -m pip install dist/tauhaulity-0.6.5-py3-none-any.whl
+python -m pip install dist/tauhaulity-0.7.0-py3-none-any.whl
 tauhaulity setup .
 tauhaulity
 ```
@@ -133,7 +133,7 @@ docker build -t tauhaulity:local .
 docker run --rm --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m --cap-drop=ALL --security-opt=no-new-privileges:true -v "$PWD:/work:ro" tauhaulity:local audit /work --no-repro --out /tmp --json
 ```
 
-Published on [GitHub Packages (`ghcr.io/xtanthaix/tauhaulity`)](https://github.com/users/xTanTHaix/packages/container/package/tauhaulity) as a non-root (`UID 10001`) image built from digest-pinned base images, with SPDX SBOM and Sigstore SLSA Build Provenance attestations. Note that `:latest` is a mutable tag for convenience; for immutable reproducibility, pull and run by explicit `@sha256:<digest>` from the Packages page (or pin a version tag such as `:0.6.5`).
+Published on [GitHub Packages (`ghcr.io/xtanthaix/tauhaulity`)](https://github.com/users/xTanTHaix/packages/container/package/tauhaulity) as a non-root (`UID 10001`) image built from digest-pinned base images, with SPDX SBOM and Sigstore SLSA Build Provenance attestations. Note that `:latest` is a mutable tag for convenience; for immutable reproducibility, pull and run by explicit `@sha256:<digest>` from the Packages page (or pin a version tag such as `:0.7.0`).
 
 To persist the generated dossier files (`md`/`txt`/`json`) on the host, bind-mount a writable output directory (writable by container UID `10001`) at `/out` and pass `--out /out`.
 
@@ -161,7 +161,7 @@ P10 [CLEAN            ] risk  0.0  engine tier FULL_RUST_PY_SHIELD; no virtual e
 P11 [SECURE           ] risk  0.0  hook gate installed; 0 credential candidate(s); 13 suppressed by the baseline
 P12 [GENERATED        ] risk  0.0  repro_slot_11.py written
 ------------------------------------------------------------------------------
-verdict: SAFE (risk 0.50) on 12 pillars in 390 ms
+verdict: SAFE (risk 0.50) on 12 pillars in 250 ms
 report[md]: /home/dev/core_service/tauhaulity_report.md
 report[txt]: /home/dev/core_service/tauhaulity_report.txt
 report[json]: /home/dev/core_service/tauhaulity_report.json
@@ -189,7 +189,7 @@ Files written (all atomic, temp file plus rename):
 $ tauhaulity setup .
 tauhaulity setup - /home/dev/core_service
   [PASS] python                   3.12.10
-  [PASS] native_engine            rust 0.2.0
+  [PASS] native_engine            rust 0.3.0
   [PASS] pillar_registry          12/12 pillars
   [DONE] git gate installed at /home/dev/core_service/.git/hooks/pre-commit
   [INFO] 2 credential candidate(s) visible; run 'tauhaulity baseline' only for known fixtures
@@ -216,7 +216,7 @@ What setup deliberately does **not** do:
 <tr>
 <td width="100%">
 <a id="command-reference"></a>
-<details><summary><img src="docs/icons/terminal_cli.png" alt="" width="38" height="38" align="absmiddle"> <strong>Command reference</strong> - all 30 commands, exit codes and files</summary>
+<details><summary><img src="docs/icons/terminal_cli.png" alt="" width="38" height="38" align="absmiddle"> <strong>Command reference</strong> - all 31 commands, exit codes and files</summary>
 
 | Command | Purpose | Mutates state? |
 |---|---|---|
@@ -251,6 +251,7 @@ What setup deliberately does **not** do:
 | `tauhaulity apply <form.md> [--root PATH]` | Turn checked boxes into active policy | writes policy |
 | `tauhaulity doctor --json` | Capability self-check | read-only |
 | `tauhaulity bench --runs N --json` | Measure command latency and throughput | read-only |
+| `tauhaulity realtime --root DIR --mode auto_guard --json` | Run the opt-in real-time engine and stream NDJSON events | reads, may quarantine |
 | `tauhaulity diff <old.json> <new.json>` | Compare two dossiers | read-only |
 
 ### Exit codes
@@ -411,7 +412,7 @@ python -m pytest tests/test_runtime_corpus.py -o addopts= -q
 
 | Detector | Mechanism | Honest boundary |
 |---|---|---|
-| Credential sentinel | 18 token families (GitHub, GitLab, Google, Slack, Discord, Stripe, SendGrid, Twilio, npm, PyPI, AWS, Azure, JWT, PEM keys, database URIs, high-entropy assignments), masked before anything is written | Pattern and entropy based: an unknown issuer with low entropy is not caught |
+| Credential sentinel | 17 token families (GitHub, GitLab, Google, Slack, Discord, Stripe, SendGrid, Twilio, npm, PyPI, AWS access and secret keys, Azure DevOps, JWT, PEM keys, database URIs) plus a high-entropy assignment rule, masked before anything is written | Pattern and entropy based: an unknown issuer with low entropy is not caught |
 | Git history scan | One bounded `git log --raw` plus batched `cat-file` reads of only the changed blobs; a credential deleted in a later commit is still reported, attributed to the commit that introduced it | Bounded to 200 commits and 1500 blobs by default, and it says when it truncated |
 | Pickle firewall | Walks opcodes with `pickletools.genops` and never deserializes; a benign payload is not flagged | Reports the opcode family, not the full payload |
 | Dangerous API scan | `ast.parse` plus zero-dep intra-procedural `core/taint_lite.py` bounded fixed-point taint lattice | Intra-procedural: reduces stdlib `high` noise by 73.5% (181 -> 48) without missing taint sinks; inter-procedural/dynamic data flow stays outside scope |
@@ -419,7 +420,7 @@ python -m pytest tests/test_runtime_corpus.py -o addopts= -q
 | Virtual environment radar | RECORD sha256 per installed file, `sitecustomize`/`usercustomize`, injection paths, offline typosquat distance | Typosquat is a heuristic and the detail says "resembles X (distance N)" |
 | Port sentinel | Native socket tables with owner mapping and conflicting dev-port grouping | Observational: it does not scan remote hosts |
 | Undo net and canaries | Bounded journal before deletion, a manifest-backed decoy farm with per-directory coverage, fingerprint and inode comparison, entropy radar with a hard byte budget | Detection is only as good as the deployed decoys; freeze requires an explicit flag and is POSIX-only |
-| Write-burst detector | Sliding five second window over `os.remove`, `os.rename`, `os.replace` and `os.rmdir`: 30 operations, at least 10 rename samples, 80 percent suffix dominance, and a suffix the process did not use during its warm-up. Bounded 512-operation deque | It classifies volume and rename uniformity, not file content; slow encryption that renames few files stays below the threshold |
+| Write-burst detector | Sliding five second window over `os.remove`, `os.rename`, `os.replace` and `os.rmdir`: 30 operations, at least 10 rename samples, 80 percent suffix dominance, and a suffix the process did not use during its warm-up. Bounded 512-operation deque. A second slow lane (60 second window, default 100 operations) catches a patient encryption pass that the fast window would miss | It classifies volume and rename uniformity, not file content; encryption that renames few files, or that keeps reusing a known suffix, stays below the threshold |
 | Backup guard | Classifies recognised backup-destruction commands (`vssadmin delete shadows`, `wbadmin delete`) from audit events, and probes restore points read only | It observes processes that run under the guard; an encoded command line is reported as encoded, not decoded |
 
 `tauhaulity baseline` accepts the current findings, including history findings, so a repository with a known legacy leak can still produce a clean signal without hiding anything new.
@@ -431,7 +432,33 @@ python -m pytest tests/test_runtime_corpus.py -o addopts= -q
 <table width="100%">
 <tr>
 <td width="100%">
-<details><summary><img src="docs/icons/shield_check.png" alt="" width="38" height="38" align="absmiddle"> <strong>Runtime protection added in 0.2.0</strong> - four capabilities that act on live behaviour</summary>
+<details><summary><img src="docs/icons/cctv_monitor.png" alt="" width="38" height="38" align="absmiddle"> <strong>Real-time engine added in 0.7.0</strong> - continuous protection instead of a point-in-time dossier</summary>
+
+The 0.2.0 runtime controls act on a process you arm. `0.7.0` adds the piece that was missing: a standalone engine a host can start once and leave running, with an updateable rule table and a calibrated verdict.
+
+| Capability | How it works | How to use it |
+|---|---|---|
+| **Confidence-gated auto-block** | Independent signals combine with noisy-OR; a proof signal (canary touch, known malicious digest, verified executable pickle opcode) reaches `1.00`, everything else is capped at `0.99`. At `>= 0.90` in `auto_guard` synchronous scans refuse the operation and raise `ThreatBlockedError`; artifacts are quarantined only when quarantine is enabled, the target is eligible, and the move succeeds | `from tauhaulity.realtime import open_realtime` |
+| **Sealed, updateable rule table** | Four families (`hash_iocs`, `behavioral_signatures`, `entropy_profiles`, `package_and_command_iocs`) in `.tauhaulity/definitions/threat_db.json`, sealed with the same HMAC sealer as the control plane, atomic writes, rules live on the next event without a restart | `engine.update_definitions(rules, version="...")` |
+| **Host coexistence** | `OverlapArbiter` yields a layer the host declares healthy, promotes a fallback after `failover_grace_s`, and yields back with hysteresis. A process-wide lease stops two plugins owning the same layer. Hosts feed live filesystem and runtime notifications via `ingest_file_event` / `ingest_runtime_event` | `HostCapabilities(layers={LAYER_FS_WATCHER: ExternalLayerSpec(owner="...", health_probe=...)})` |
+| **Bounded under a storm** | Four priority lanes, `P0_CRITICAL` always served first, 150 ms coalescing bypassed for tripwires, a token bucket and per-detector circuit breakers | `ResourceBudget(max_workers=2, max_bytes_per_sec=32*1024*1024)` |
+
+Safety rails on the new surface:
+
+- Importing `tauhaulity` never imports `tauhaulity.realtime`; nothing is spawned, hooked or written before `start()`.
+- A broken host callback or detector is counted and isolated, never propagated into the audited thread.
+- `md/` planning notes are excluded from the Latin-script gate because they never reach a published artifact.
+- The `digest-free` native triage path exists because the dependency free Rust SHA-256 runs at a quarter of the OpenSSL rate; the hot loop skips the digest and lets `hashlib` do it.
+
+</details>
+</td>
+</tr>
+</table>
+
+<table width="100%">
+<tr>
+<td width="100%">
+<details><summary><img src="docs/icons/usb_bio.png" alt="" width="38" height="38" align="absmiddle"> <strong>Runtime protection added in 0.2.0</strong> - four capabilities that act on live behaviour</summary>
 
 Beyond the posture pillars, four capabilities now act on live behaviour.
 
@@ -525,7 +552,7 @@ This corpus found three real product defects on its first run: a stale flag in t
 <table width="100%">
 <tr>
 <td width="100%">
-<details><summary><img src="docs/icons/network_nodes.png" alt="" width="38" height="38" align="absmiddle"> <strong>Framework mapping and hardening actions</strong> - MITRE ATT&CK and OWASP</summary>
+<details><summary><img src="docs/icons/brain_circuit.png" alt="" width="38" height="38" align="absmiddle"> <strong>Framework mapping and hardening actions</strong> - MITRE ATT&CK and OWASP</summary>
 
 Two sections close the dossier, both derived from the evidence rather than from a static checklist.
 
@@ -636,7 +663,7 @@ The coverage of this mapping is measured, not asserted: `scripts/threat_feed_che
 <tr>
 <td width="100%">
 <a id="dependency-advisories-from-osv"></a>
-<details><summary><img src="docs/icons/cloud_keyhole.png" alt="" width="38" height="38" align="absmiddle"> <strong>Dependency advisories from OSV</strong> - pinned CVEs with offline cache</summary>
+<details><summary><img src="docs/icons/tower_shield.png" alt="" width="38" height="38" align="absmiddle"> <strong>Dependency advisories from OSV</strong> - pinned CVEs with offline cache</summary>
 
 A scanner that looks only at your own code misses the most common real-world entry point: a dependency with a known CVE. Tauhaulity answers that with the OSV database, which aggregates advisories from GitHub, PyPI and the OpenSSF.
 
@@ -699,7 +726,7 @@ Measured on this host: 26 scenarios, 25 detected (96 percent), 12 blocked, neutr
 | Third-party package spawns a process | T1059 | yes | **blocked** by the guard when enforced |
 | Third-party package reads the project `.env` | T1552.001 | yes | **blocked** by the guard when enforced |
 | A typosquatted dependency is declared | T1195.002 | yes | **refused before install** by the dependency audit |
-| A dependency exfiltrates a secret over a socket | T1041 | yes | **blocked**: the send is refused by label and byte offset, and the value never enters the error text |
+| A dependency exfiltrates a secret over a socket | T1041 | yes | **blocked**: the guard refuses the connection before the payload leaves, so the value never reaches the error text |
 | A package runs code at install time | T1195.002 | yes | no - reported, not quarantined |
 | Unsafe artefact is neutralised on disk | T1195.002 | yes | **blocked** reversibly by `tauhaulity quarantine` |
 | Local threat data has gone stale | - | yes | warned, never auto-refreshed |
@@ -712,7 +739,7 @@ Measured on this host: 26 scenarios, 25 detected (96 percent), 12 blocked, neutr
 |---|---|---|
 | 0 | Remediation only: the event already happened | Git-history credentials; anything a foreign process did without the guard loaded |
 | 1 | Detection: you learn about it, usually after the fact | Almost everything: the twelve pillars, the artifact scanner, the venv radar, the port sentinel, the memory baseline |
-| 2 | Prevention: the action fails | Eleven places, all tested end to end: the pre-commit gate blocks the commit, the honeypot guard refuses a decoy read, `tauhaulity shield` denies third-party sockets, process spawns and reads of credential files, the same guard refuses a malicious pickle stream by opcode, an outbound buffer carrying a project secret, a write burst that crosses the rename threshold and the same action attempted from a Python child process, `tauhaulity quarantine` moves a dangerous artefact out of the load path reversibly, and the dependency audit refuses a typosquat before it is ever installed |
+| 2 | Prevention: the action fails | Twelve places, all tested end to end: the pre-commit gate blocks the commit, the honeypot guard refuses a decoy read, `tauhaulity shield` denies third-party sockets, process spawns and reads of credential files, the same guard refuses a malicious pickle stream by opcode, an outbound buffer carrying a project secret, a write burst that crosses the rename threshold and the same action attempted from a Python child process, `tauhaulity quarantine` moves a dangerous artefact out of the load path reversibly, the dependency audit refuses a typosquat before it is ever installed, and `tauhaulity.realtime` in `auto_guard` mode refuses and quarantines a confirmed threat while raising `ThreatBlockedError` |
 | 3 | Recovery: the damage is undone | The undo journal restores a deleted tree byte for byte |
 
 So it is a strong detector with a narrow containment layer. It works best on credential leaks, tampered environments and unsafe deserialization inside a repository, because those are static facts it can prove. It is not an endpoint agent: it cannot stop a process that never imports it, it does not filter the network, and it patches nothing at runtime outside the process that arms the guard. The prevention paths it does have are exact and covered by tests.
@@ -861,7 +888,7 @@ Verification semantics are deliberately strict: a CRLF conversion, a BOM, a miss
 <tr>
 <td width="100%">
 <a id="policy-and-the-sign-off-form"></a>
-<details><summary><img src="docs/icons/search_doc.png" alt="" width="38" height="38" align="absmiddle"> <strong>Policy and the sign-off form</strong> - Declarative settings driven from dossier checkboxes</summary>
+<details><summary><img src="docs/icons/vault_safe.png" alt="" width="38" height="38" align="absmiddle"> <strong>Policy and the sign-off form</strong> - Declarative settings driven from dossier checkboxes</summary>
 
 Every dossier ends with a machine-readable form. Edit it, run `tauhaulity apply <report.md>`, and the policy file becomes the engine's configuration.
 
@@ -892,14 +919,15 @@ The parser raises `FormError` with the line number instead of silently ignoring 
 tauhaulity/
 ├── README.md                       # this document
 ├── pyproject.toml                  # packaging, console script, pytest config
+├── .env.example                    # every environment switch, documented and inert
 ├── dist/
-│   └── tauhaulity.pyz              # single-file build (500 KB), generated
+│   └── tauhaulity.pyz              # single-file build, generated
 ├── scripts/
 │   └── build_zipapp.py             # rebuilds dist/tauhaulity.pyz
 ├── tauhaulity/
 │   ├── __init__.py                 # import-time guard bootstrap (watch mode)
 │   ├── __main__.py                 # python -m tauhaulity
-│   ├── cli.py                      # 2-tier argparse dispatcher for 30 commands
+│   ├── cli.py                      # 2-tier argparse dispatcher for 31 commands
 │   ├── engine.py                   # platform, policy, 12 pillars, verdict, dossier
 │   ├── doctor.py                   # capability self-check
 │   ├── bench.py                    # reproducible micro benchmarks
@@ -917,14 +945,18 @@ tauhaulity/
 │   ├── br/                         # zero-dependency telemetry, key lifecycle, anomaly analysis
 │   ├── circuit/                    # LIB Circuit CIRC wire header, policy gate, HKDF-SHA-512 combiner
 │   ├── mcp/                        # stdlib JSON-RPC 2.0 MCP server, UI panel, hooks
+│   ├── realtime/                   # opt-in real-time engine (never imported by __init__):
+│   │                               # engine, bus, definitions, confidence, arbiter, scanners,
+│   │                               # responder, governor, events, config
 │   └── runtime/                    # PEP-578 audit guard, PEP-669 monitoring
 ├── plugin.json                     # IDE plugin manifest, mcp_config.json, hooks.json
 ├── rust_silicon_shield/
 │   ├── Cargo.toml                  # zero dependencies, cdylib + rlib
 │   ├── Cargo.lock                  # empty dependency graph
 │   ├── build_windows_gnu.ps1       # MinGW build and toolchain provisioning
-│   └── src/                        # lib.rs (C ABI), sha256, crc64, shannon, qpc, gf128, scrub, main
-└── tests/                          # 78 test modules + conftest + matrix runner
+│   └── src/                        # lib.rs (C ABI), sha256, crc64, shannon, qpc, gf128,
+│                                   # scrub, triage, main
+└── tests/                          # 106 test modules + conftest + matrix runner
 ```
 
 ### Scan flow
@@ -953,7 +985,35 @@ flowchart TD
 | 128-byte frame | core/telemetry.py | One cache-line store per event; CRC-64 plus XOR parity reject torn frames |
 | PID-verified seqlock | core/seqlock.py | Readers retry without a mutex; a dead holder is proven with the kernel before reclaiming |
 | SPSC ring | core/spsc.py | Bounded hot-path handoff; contract violations raise instead of corrupting data |
-| Entropy gate | core/entropy.py | Precomputed log table keeps Shannon entropy affordable inside network and file paths |
+| Entropy gate | core/entropy.py | Precomputed log table keeps Shannon entropy affordable inside network and file paths; `fast_shannon_entropy` routes the hot paths through the verified native tier |
+| Buffer triage | rust_silicon_shield/src/triage.rs | One pass produces digest, checksum, overall and windowed entropy, and structural flags with no heap allocation |
+
+### Real-time engine (`tauhaulity.realtime`)
+
+An opt-in subpackage for hosts that want continuous protection instead of a point-in-time dossier. It is **never imported by `import tauhaulity`**: importing it costs nothing until you ask, and nothing is spawned, hooked or written before `start()`.
+
+```python
+from tauhaulity.realtime import ThreatBlockedError, open_realtime
+
+with open_realtime(["."], on_threat=lambda event: print(event.to_json())) as rt:
+    try:
+        rt.scan_path("./untrusted_payload.pkl")
+    except ThreatBlockedError as blocked:
+        print("blocked:", blocked.event.matched_rules)
+```
+
+| Component | Module | What it does |
+|---|---|---|
+| `RealtimeEngine` / `open_realtime` | `realtime/engine.py` | Lifecycle, trigger routing, synchronous `scan_path` / `scan_bytes` / `scan_command` |
+| `EventBus` | `realtime/bus.py` | Four bounded lanes (`P0_CRITICAL` served first), adaptive 150 ms coalescing, per-lane drop counters |
+| `ThreatDefinitionStore` | `realtime/definitions.py` | Sealed, updateable rule table at `.tauhaulity/definitions/threat_db.json` with four rule families |
+| `ConfidenceEngine` | `realtime/confidence.py` | Noisy-OR scoring; only a proof signal reaches `1.00`, everything else is capped at `0.99` |
+| `OverlapArbiter` | `realtime/arbiter.py` | Yields a layer the host declares, promotes a fallback when the host heartbeat stops, yields back with hysteresis |
+| `ScannerMatrix` | `realtime/scanners.py` | Trigger-routed adapters over the existing pillars and tools, imported lazily |
+| `ActionResponder` | `realtime/responder.py` | Blocks at `confidence >= 0.90` in `auto_guard`, alerts below, raises `ThreatBlockedError` on synchronous paths |
+| `ResourceGovernor` | `realtime/governor.py` | Token bucket, per-file byte cap, per-detector circuit breakers |
+
+Modes: `auto_guard` (default, blocks at the threshold), `observe` (sensor only, never blocks), `strict` (threshold lowered to `0.70`). The CLI streams the same events as NDJSON for a Rust supervisor: `tauhaulity realtime --root DIR --mode auto_guard --json`.
 
 ### Adding a pillar
 
@@ -984,7 +1044,7 @@ flowchart LR
 
 | Tier | Provides | Verified on |
 |---|---|---|
-| rust | SHA-256, CRC-64, Shannon entropy, GF(2^128) GHASH, volatile memory scrub, monotonic counter, plus OS calls | Windows 11 and Linux/macOS |
+| rust | SHA-256, CRC-64, Shannon entropy, single-pass buffer triage, GF(2^128) GHASH, volatile memory scrub, monotonic counter, plus OS calls | Windows 11 and Linux/macOS |
 | ctypes | Same results via hashlib and the shared Python tables, plus direct kernel32/libc calls | Windows 11 and POSIX hosts without a build artifact |
 | python | Pure Python; page locking reports failure instead of pretending | Forced with `TAUHAULITY_NO_NATIVE=1` |
 
@@ -1043,15 +1103,17 @@ macOS is not supported and is not claimed: the platform probe would classify it 
 <a id="verified-test-matrix"></a>
 <details><summary><img src="docs/icons/shield_check.png" alt="" width="38" height="38" align="absmiddle"> <strong>Verified test matrix</strong> - Interpreter, platform and suite results</summary>
 
-Measured on Windows 11 build 10.0.26300 and WSL2 with Ubuntu (Python 3.13.18t / 3.14.10t / 3.15.2t) and Debian (Python 3.13.5). The whole tree collects **2,089 tests** (`1,570` in `0.6.0a1` plus self-integrity, PQC, taint, state-seal, TUI/fix, platform-wheel, and No-GIL stress suites).
+Measured on Windows 11 build 10.0.26300 and WSL2 with Ubuntu (Python 3.13.18t / 3.14.10t / 3.15.2t) and Debian (Python 3.13.5). The whole tree collects **2,312 tests**. The Windows default suite (slow and corpus markers deselected) and the corpus marker suite (**230 passed**) both run clean on this host; the corpus runner itself reports **100/100** red-team scenarios.
 
 | Platform | Interpreter | Native tier | Result |
 |---|---|---|---|
 | Windows | CPython 3.12.10, GIL on | ctypes | `test_core_spsc`, `test_core_seqlock`, `test_torture`: 21 passed; `test_release_artifacts`: 27 passed; `test_nogil_stress`: **7/7 passed** |
+| Windows | CPython 3.12.10, GIL on | rust 0.3.0 | default suite green; `test_realtime` + `test_realtime_phase1` + `test_realtime_dispatcher`: **161 collected**; `test_pentest_native_abi` + `test_pentest_realtime`: **46 collected** |
 | WSL2 Ubuntu | CPython 3.13.18t (`GIL_ENABLED=False`) | pure-Python / stress harness | `test_nogil_stress`: **7/7 passed** (`0` races, `0` torn reads, `0` timeouts, `200,000` audit-hook ops) |
 | WSL2 Ubuntu | CPython 3.14.10t (`GIL_ENABLED=False`) | pure-Python / stress harness | `test_nogil_stress`: **7/7 passed** (`61.2M` seqlock reads in 1W31R, `0` errors) |
 | WSL2 Ubuntu | CPython 3.15.2t (`GIL_ENABLED=False`) | pure-Python / stress harness | `test_nogil_stress`: **7/7 passed** (`48.0M` seqlock reads in 1W31R, `0` errors) |
-| Windows / WSL2 | `rustc` (`rust_silicon_shield`) | cdylib + rlib | `cargo test --release`: **67 passed, 0 failed** (`0.72s`) |
+| Windows / WSL2 | `rustc 1.101.0` (`rust_silicon_shield`) | cdylib + rlib | `cargo test --release`: **82 passed, 0 failed**; `clippy --all-targets -- -D warnings` and `fmt --check` clean |
+| Docker (Linux, `python:3.13-slim`) | installed `py3-none-any` wheel | rust 0.3.0 | realtime + pentest suites: **207 passed**; `doctor --verify-self --strict`: healthy; 10/10 adversarial controls held |
 | GitHub Actions CI | Ubuntu & Windows, Python 3.12-3.15 | Rust `.so` on Ubuntu 3.13 | Default, corpus, artifacts, reproducible build, Miri/ASan, ClusterFuzzLite, CodeQL, OSV, security lint, and blocking FSFE REUSE 3.3 gate (`>= 80%` coverage on Ubuntu 3.13) |
 
 Both corpora: **red-team 100/100**, **usage 100/100**, and **runtime 30/30**.
@@ -1073,24 +1135,27 @@ python tests/run_all_platforms.py --include-wsl --json
 <tr>
 <td width="100%">
 <a id="benchmarks"></a>
-<details><summary><img src="docs/icons/radar_sweep.png" alt="" width="38" height="38" align="absmiddle"> <strong>Benchmarks</strong> - reproducible latency and throughput numbers (rust vs ctypes)</summary>
+<details><summary><img src="docs/icons/radar_sweep.png" alt="" width="38" height="38" align="absmiddle"> <strong>Benchmarks</strong> - reproducible latency and throughput numbers (rust vs reference)</summary>
 
 Measured with `tauhaulity bench`, which runs the real code paths and disables telemetry so measurement never mutates the target.
 
-Representative project: 500 source files, git metadata present, three runs, median reported.
+Host: AMD Ryzen 3 3300X (4 cores / 8 threads), 32 GB RAM, Windows 11, CPython 3.12.10, `cargo 1.101.0`. Measured `2026-12-29T07:01:39Z`, three runs, median reported, scanning this repository (which contains the red-team fixtures, so it is a deliberately hostile target).
 
-| Operation | rust tier | ctypes tier |
+| Operation | Measured | Note |
 |---|---|---|
-| Scan, 12 pillars, no reports | 174 ms | 174 ms |
-| Scan plus md/txt/json dossier | 186 ms | 189 ms |
-| Doctor self-check | 0.7 ms | 1.4 ms |
-| engine.sha256, 4 MiB | 1,853 MiB/s | 1,895 MiB/s |
-| engine.shannon, 4 MiB | 2,310 MiB/s | 13 MiB/s |
-| Git sentinel text scan, 8 KiB | 1.7 ms | 2.3 ms |
+| Scan, 12 pillars, no reports | 11,880 ms | hostile target, ~282 files |
+| Scan plus md/txt/json dossier | 11,406 ms | same target |
+| Doctor self-check | 881 ms | |
+| engine.sha256, 4 MiB | 2,015 MiB/s | hashlib/OpenSSL, not Rust |
+| engine.shannon, 4 MiB | 2,613 MiB/s | rust tier |
+| Git sentinel text scan, 8 KiB | 3.1 ms | |
+| engine.triage_buffer fast, 64 KiB | 182 MiB/s | rust tier, digest skipped |
+| engine.triage_buffer +digest, 64 KiB | 110 MiB/s | rust tier, Rust SHA-256 bound |
+| shannon_entropy, 64 KiB | 28 MiB/s | pure Python reference |
 
-Delivered state, scanning this repository (which contains the red-team fixtures, so it is a deliberately hostile target): scan plus dossier **about 1.45 s**, up from 0.63 s before the supply-chain, history and RECORD detectors landed. Every walker now skips provisioning and build trees, which is a coverage requirement rather than only a speed one: a bundled interpreter directory can hold tens of thousands of files and would otherwise consume a bounded sampling budget before any project source is reached. The security detectors cost roughly 0.8 s on a repository of this size; every new walker carries a hard file and byte budget, and the budgets are the contract the tests assert, because wall clock on a growing repository is not a stable promise.
+The native tier earns its place on the entropy path, roughly 93 times faster than the pure-Python reference, which is what makes the ransomware radar and the real-time engine affordable. SHA-256 stays on hashlib because OpenSSL beats the dependency-free Rust implementation by about 7.6 times; the digest-free triage entry point exists precisely so a hot loop does not pay the Rust digest rate.
 
-The native tier earns its place on the entropy path, about 170 times faster, which is what makes the ransomware radar affordable. SHA-256 stays on hashlib because OpenSSL beats the dependency-free Rust implementation.
+Scan latency on this repository is dominated by the security detectors, not by the primitives: a warm run of the twelve pillars against a tree that contains its own red-team fixtures costs roughly 11 s, and every walker carries a hard file and byte budget so the cost stays bounded as the tree grows. Wall clock on a growing repository is not a stable promise, which is why the budgets, not the timings, are what the tests assert.
 
 </details>
 </td>
@@ -1140,6 +1205,10 @@ Every item below is a boundary of this version. Where the limit cannot be fixed 
 | Write-burst detector is shape based | The verdict needs volume, rename samples and suffix dominance inside one window. Slow encryption, or one that keeps writing known suffixes, produces no verdict; the first window is a learning phase and cannot fire |
 | Canary farm is explicit | Decoys exist only where `tauhaulity canary deploy` ran, and build output, package caches and ignored paths are skipped by design. A file the user created with the same name is never adopted or overwritten |
 | Backup guard scope | It sees `subprocess` and `os.system` shapes raised inside a guarded Python process and its armed children; a shell outside the guard is not observed, and an encoded PowerShell command is recorded as encoded rather than decoded |
+| Real-time engine is opt-in and user-space | `tauhaulity.realtime` only protects the process that imports and starts it, plus the filesystem roots it was given. There is no kernel driver, no service, and no protection for a process that never started the engine |
+| Confidence is a judgement, not a proof | Only a proof signal (a canary touch, a known malicious digest, a verified executable pickle opcode) reaches `1.00`. Everything else is capped at `0.99`. Because the default `auto_guard` block threshold is `0.90`, high-confidence probabilistic evidence can still trigger auto-blocking; use `observe` mode when you want alerting without refusal |
+| Definition table is local | Rules live under `<root>/.tauhaulity/definitions/threat_db.json`, sealed on the producing host. A stolen table cannot be poisoned without the key, but a table copied between machines needs the same signing key to verify |
+| Host arbitration is declaration based | `OverlapArbiter` yields a layer only when the host declares it through `HostCapabilities`. It never probes the OS for antivirus services, so an undeclared host layer will be duplicated rather than skipped |
 | Machine signing key | Tamper-evident on the producing host, not portable. Set `TAUHAULITY_SIGNING_KEY` for verification across machines |
 | File stamp is LF based | An editor that rewrites CRLF invalidates the stamp and `verify` says so; re-run the scan after such a conversion |
 
@@ -1158,7 +1227,7 @@ Every item below is a boundary of this version. Where the limit cannot be fixed 
 |---|---|
 | Secret patterns false-positive | A repository that documents token formats (including this one, which ships detection fixtures) is expected to raise LEAK_DETECTED. That is the scanner working; `tauhaulity baseline` is the review step |
 | Port reaping is destructive | Previewed by default, `--yes` required when non-interactive, and PID 0, PID 4 and the current process are refused |
-| Scan cost grows with the project | Every walker has a hard file and byte budget and states when it truncated; a 10,000 file project is around 1.8 s, and a very large repository is sampled rather than exhaustively read |
+| Scan cost grows with the project | Every walker has a hard file and byte budget and states when it truncated; a very large repository is sampled rather than exhaustively read, and the budgets are what the tests assert |
 | Suppression and baseline are per project root | They live under `<root>/.tauhaulity/` and are not shared across checkouts |
 | English only | The whole project, including every user-facing string and fixture, is English by policy; there is no localisation layer |
 | Self-scan needs review | On its own repository the scanner reports three real call sites (the gated wrapper and two test compilations). `tauhaulity suppress list .` is the intended way to record that review, not to silence it |
@@ -1179,13 +1248,13 @@ Every item below is a boundary of this version. Where the limit cannot be fixed 
 
 | Area | Size |
 |---|---|
-| Python package | 66,346 lines across 122 modules |
-| Test suite | 43,812 lines across 105 files (97 `test_` modules, plus conftest, matrix runner, and corpora) |
-| Generator and hook scripts | 5,714 lines across 11 files (demo assets, security assessment, threat-feed check, false-positive probe, hook dispatcher, release and SBOM builders) |
+| Python package | 71,508 lines across 133 modules |
+| Test suite | 46,683 lines across 114 files (106 `test_` modules, plus conftest, matrix runner, and corpora) |
+| Generator and hook scripts | 5,735 lines across 11 files (demo assets, security assessment, threat-feed check, false-positive probe, hook dispatcher, release and SBOM builders) |
 | Generated assets | 4 generated files in `docs/` (the session SVG, the scorecard and architecture diagrams and the demo source transcript), rewritten by one command; the hero illustration, circuit specs and cached threat-feed sample are checked in as-is |
 | Release artifacts | `dist/` is gitignored; `py3-none-any`, `win_amd64`, and `manylinux_2_35_x86_64` wheels, `tauhaulity.pyz`, and `sbom.cdx.json` are built bit-for-bit reproducibly in CI and published on GitHub Releases |
-| Rust crate | 11,160 lines across 20 `.rs` files, zero external crates |
-| Self-guard coverage | 122 `CRITICAL_SYMBOLS` and 26 `CRITICAL_BINDINGS` verified against freshly compiled source |
+| Rust crate | 11,820 lines across 21 `.rs` files, zero external crates |
+| Self-guard coverage | 138 `CRITICAL_SYMBOLS` and 26 `CRITICAL_BINDINGS` verified against freshly compiled source |
 
 ### Run the suite
 
@@ -1296,9 +1365,9 @@ python -m pytest tests/test_release_artifacts.py
 
 | Artifact | Size | Purpose |
 |---|---|---|
-| `dist/tauhaulity-0.6.5-py3-none-any.whl` | ~752 KB | Installable distribution with embedded self-manifest and `tauhaulity` console script |
-| `dist/tauhaulity.pyz` | ~704 KB | Single self-sealed file, no install, runs on any CPython 3.12+ |
-| `dist/sbom.cdx.json` | ~3.5 KB | Deterministic CycloneDX 1.5 SBOM (zero third-party runtime deps) |
+| `dist/tauhaulity-0.7.0-py3-none-any.whl` | ~813 KB | Installable distribution with embedded self-manifest and `tauhaulity` console script |
+| `dist/tauhaulity.pyz` | ~762 KB | Single self-sealed file, no install, runs on any CPython 3.12+ |
+| `dist/sbom.cdx.json` | ~3.6 KB | Deterministic CycloneDX 1.5 SBOM (zero third-party runtime deps) |
 | `dist/SHA256SUMS` | - | Checksums covering wheel, zipapp and SBOM |
 
 </details>
@@ -1335,6 +1404,22 @@ python -m pytest tests/test_release_artifacts.py
 ## 📜 Changelog
 
 <table width="100%">
+<tr>
+<td colspan="2" valign="top">
+<details>
+<summary><strong>0.7.0 (v0.7.0)</strong></summary>
+
+**Opt-in real-time threat engine (`tauhaulity.realtime`), updateable sealed threat definition database with a calibrated confidence engine, single-pass native buffer triage (`rust_silicon_shield` 0.3.0), confidence-gated auto-block, host coexistence arbitration, and 24/7 bounded-memory fixes**
+
+- **Opt-in real-time engine (`tauhaulity.realtime`, M01/M02/M05/M09/M10):** Adds a standalone subpackage that stays completely unloaded during `import tauhaulity` (no thread, no audit hook, no file write until `start()`). Provides `RealtimeEngine` and `open_realtime(...)` with a four-lane bounded `EventBus` (`P0_CRITICAL` served first, adaptive coalescing, per-lane drop counters), trigger-routed scanner adapters over the existing pillars and tools, a `ResourceGovernor` with a token bucket and per-detector circuit breakers, and an `ActionResponder` that blocks at `confidence >= 0.90` by default, alerts below it, and raises `ThreatBlockedError` on synchronous paths. Adds `tauhaulity realtime --json` NDJSON stdio streaming.
+- **Updateable threat definition database and confidence engine (M04):** Adds a sealed JSON rule table (`.tauhaulity/definitions/threat_db.json`) with four rule families (`hash_iocs`, `behavioral_signatures`, `entropy_profiles`, `package_and_command_iocs`), atomic writes, tamper detection through `core/state_seal`, and rules that take effect on the next event without a restart. `ConfidenceEngine` combines signals with noisy-OR, never lets a probabilistic chain reach certainty without proof, and adds a bounded correlation bonus when independent families agree.
+- **Single-pass native triage (`rust_silicon_shield` 0.3.0, M03):** Adds `src/triage.rs` and two panic-safe C-ABI exports (`tauhaulity_triage_buffer`, `tauhaulity_triage_buffer_fast`) that produce a SHA-256 digest, reflected CRC-64, overall and windowed entropy, distinct byte count, and a structural flag bitmask (ELF/PE/Mach-O/ZIP/`pyc`/pickle plus executable pickle opcodes and credential prefixes) in one pass with no heap allocation. `ShieldEngine.triage_buffer()` verifies parity against the pure-Python reference at load time. `core/entropy.py` gains `fast_shannon_entropy`, which routes the hot paths in `daemon/watch.py`, `daemon/canary.py` and `daemon/entropy_radar.py` through the verified native tier with an exact Python fallback.
+- **Host coexistence and 24/7 reliability (M06/M07/M08):** Adds `OverlapArbiter` with three layer dispositions (yield, standby, active fallback), heartbeat failover with hysteresis, and a process-wide `LeaseRegistry` so two plugins cannot own the same layer. Fixes two real defects: `daemon/watch.py` now uses bounded TTL caches (`TtlKeyCache`, `4096` entries, `300s` re-arm) instead of unbounded `set`/`dict` containers that grew with every path ever seen, and `daemon/canary.py` gains `allow_empty_roots=True` so a dedicated trap root can actually receive a decoy. `runtime/audit_hook.py` gains `subscribe()`/`unsubscribe()` with a `16` subscriber cap and a dormant fast path that still returns on the first boolean check.
+- **Assurance (M11):** Registers 13 new critical symbols in `self_guard/bytecode_audit.py` (`audit_live_bytecode` verifies 45 symbols), extends `bench.py` with the triage measurement, and adds `tests/test_realtime.py` and `tests/test_realtime_phase1.py`. `.env.example` now documents the full environment switch surface, and the Latin-script gate skips the git-excluded `md/` planning directory instead of failing on private notes.
+
+</details>
+</td>
+</tr>
 <tr>
 <td colspan="2" valign="top">
 <details>
@@ -1405,7 +1490,7 @@ python -m pytest tests/test_release_artifacts.py
 - Fault-tolerant experimental bridge layer (`tauhaulity.bridge`): introduces `BridgeRouter` with isolated per-module circuit breakers, bounded worker timeouts, monotonic finding validation (bridges can only append additive slot evidence or escalate risk, never suppress core findings), and opt-out support via `TAUHAULITY_NO_BRIDGE=1`.
 - Six defensive bridge probes wired into scan orchestration: `e01_dns_beacon` (DGA/tunnel label lexical scoring and periodic callback cadence), `e02_tls_pin` (SPKI/certificate fingerprint drift store and static weak TLS policy check), `e03_pypi_confusion` (Damerau-Levenshtein + Cyrillic homoglyph detection and conditional ETag OSV cache), `e04_socket_egress` (IPv4-mapped IPv6 IMDS/link-local SSRF guard and process-to-socket attribution), `e05_token_exfil` (sliding-window credential-read and egress correlation), and `e06_crypto_resilience` (static legacy algorithm exposure scan and cryptographic hygiene self-checks).
 - Native Rust & OS daemon upgrades: `rust_silicon_shield` exports `tauhaulity_gf128_tag` and `tauhaulity_secure_zero` with compiler volatile barriers and passes `cargo fmt --check` plus `cargo clippy -- -D warnings`; `tauhaulity.daemon.watch` adds non-destructive Win32 Restart Manager (`rstrtmgr.dll`) file-lock PID lookup; and bounded OS Job/rlimit child containment isolation is available for subprocess checks.
-- Standalone Antigravity/IDE runtime bundle: zero-dependency JSON-RPC 2.0 stdio MCP server (`python -m tauhaulity.mcp`) supporting both NDJSON and `Content-Length` framing with 7 tools and live telemetry UI panel (`ui://tauhaulity/panel.html`), alongside `PreToolUse` / `Stop` lifecycle hook guards (`hooks.json`, `scripts/antigravity_hook.py`, `plugin.json`, `mcp_config.json`, `skills/tauhaulity/SKILL.md`).
+- Standalone Antigravity/IDE runtime bundle: zero-dependency JSON-RPC 2.0 stdio MCP server (`python -m tauhaulity.mcp`) supporting both NDJSON and `Content-Length` framing with 10 tools and live telemetry UI panel (`ui://tauhaulity/panel.html`), alongside `PreToolUse` / `Stop` lifecycle hook guards (`hooks.json`, `scripts/antigravity_hook.py`, `plugin.json`, `mcp_config.json`, `skills/tauhaulity/SKILL.md`).
 - Burst detector & CI hardening: fixed suffix-learning warm-up and denial-kind preservation in `tauhaulity.runtime.audit_hook`, upgraded `ci.yml` with `-S` isolated stdlib import checks, wheel/zipapp build verification across OS matrix, and cross-platform Windows/Linux Rust `fmt`/`clippy`/`test`/`release` checks, and added `tauhaulity-self-audit` + ruff `S,F` checks to `security.yml`. Rebuilt 0.5.0 wheel and zipapp release artifacts in `dist/`.
 
 </details>

@@ -56,6 +56,7 @@ pub mod qpc;
 pub mod scrub;
 pub mod sha256;
 pub mod shannon;
+pub mod triage;
 
 use std::ffi::{c_char, c_int};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -249,6 +250,97 @@ pub unsafe extern "C" fn tauhaulity_secure_zero(ptr: *mut u8, len: usize) -> c_i
         Ok(()) => 0,
         Err(_) => -2,
     }
+}
+
+/// Triage one buffer in a single pass and write the summary into `out`.
+///
+/// # Safety
+///
+/// `data` must point to at least `len` readable bytes, or be null. `out` must
+/// point to a writable [`triage::TriageSummary`], or be null. Returns 0 on
+/// success, -1 on a null output pointer or an oversized length, -2 on panic.
+///
+/// The caller owns the output buffer; this function never retains the input
+/// pointer and never allocates.
+#[no_mangle]
+#[allow(unsafe_code)]
+pub unsafe extern "C" fn tauhaulity_triage_buffer(
+    data: *const u8,
+    len: usize,
+    block_size: usize,
+    out: *mut triage::TriageSummary,
+) -> c_int {
+    if out.is_null() {
+        return -1;
+    }
+    let summary = if data.is_null() || len > MAX_FFI_LEN {
+        // A null or oversized input is answered with the empty summary rather
+        // than a dereference, matching the neutral-value convention every other
+        // export uses so a Python side bug cannot become an access violation.
+        if data.is_null() {
+            triage::TriageSummary::empty()
+        } else {
+            return -1;
+        }
+    } else {
+        let outcome = catch_unwind(AssertUnwindSafe(|| {
+            // SAFETY: `data` is non-null and `len <= isize::MAX`; the caller
+            // guarantees the bytes are readable for that length.
+            let bytes = unsafe { slice::from_raw_parts(data, len) };
+            triage::triage(bytes, block_size)
+        }));
+        match outcome {
+            Ok(value) => value,
+            Err(_) => return -2,
+        }
+    };
+    // SAFETY: `out` is non-null and the caller guarantees it points to a
+    // writable TriageSummary of the exact layout this crate defines.
+    unsafe {
+        out.write(summary);
+    }
+    0
+}
+
+/// Triage one buffer without the SHA-256 digest.
+///
+/// # Safety
+///
+/// Same contract as [`tauhaulity_triage_buffer`]. The `digest` field of the
+/// written summary is all zeros; every other field is a real measurement.
+#[no_mangle]
+#[allow(unsafe_code)]
+pub unsafe extern "C" fn tauhaulity_triage_buffer_fast(
+    data: *const u8,
+    len: usize,
+    block_size: usize,
+    out: *mut triage::TriageSummary,
+) -> c_int {
+    if out.is_null() {
+        return -1;
+    }
+    let summary = if data.is_null() {
+        triage::TriageSummary::empty()
+    } else if len > MAX_FFI_LEN {
+        return -1;
+    } else {
+        let outcome = catch_unwind(AssertUnwindSafe(|| {
+            // SAFETY: `data` is non-null and `len <= isize::MAX`; the caller
+            // guarantees the bytes are readable for that length.
+            let bytes = unsafe { slice::from_raw_parts(data, len) };
+            triage::triage_without_digest(bytes, block_size)
+        }));
+        match outcome {
+            Ok(value) => value,
+            Err(_) => return -2,
+        }
+    };
+    // SAFETY: `out` is non-null and the caller guarantees it points to a
+    // writable TriageSummary of the exact layout this crate defines.
+    unsafe {
+        out.write(summary);
+    }
+    0
 }
 
 /// Write the 64-byte RFC 6234 SHA-512 digest of `data[..len]` into `out[..64]`.

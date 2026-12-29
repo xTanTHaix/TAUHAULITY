@@ -66,6 +66,7 @@ ADVANCED_COMMANDS: tuple[str, ...] = (
     "verify",
     "bench",
     "pack",
+    "realtime",
 )
 _COMPACT_AUDIT_MAX_LINES = 20
 _ANSI_ESCAPE_RE = re.compile(
@@ -173,7 +174,7 @@ def format_short_help(parser: argparse.ArgumentParser) -> str:
 
 
 def format_all_help(parser: argparse.ArgumentParser) -> str:
-    """Render all 30 top-level commands grouped into Everyday and Advanced tiers."""
+    """Render every top-level command grouped into Everyday and Advanced tiers."""
 
     descriptions = _subcommand_help_map(parser)
     total_commands = len(EVERYDAY_COMMANDS) + len(ADVANCED_COMMANDS)
@@ -247,6 +248,17 @@ class _AllHelpAction(argparse.Action):
     ) -> None:
         parser._print_message(format_all_help(parser), sys.stdout)
         parser.exit(EXIT_OK)
+
+
+def _positive_finite_float(raw: str) -> float:
+    """Parse a strictly positive finite float for CLI timeout/duration options."""
+
+    import math
+
+    value = float(raw)
+    if not math.isfinite(value) or value <= 0.0:
+        raise argparse.ArgumentTypeError("duration must be a positive finite number")
+    return value
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -515,6 +527,40 @@ def build_parser() -> argparse.ArgumentParser:
     bench.add_argument("--root", default=".")
     bench.add_argument("--runs", type=int, default=3)
     bench.add_argument("--json", action="store_true")
+
+    realtime_cmd = subparsers.add_parser(
+        "realtime",
+        help="run the opt-in real-time threat engine and stream events as NDJSON",
+    )
+    realtime_cmd.add_argument(
+        "--root",
+        action="append",
+        default=None,
+        help="directory to watch (repeatable); defaults to the working directory",
+    )
+    realtime_cmd.add_argument(
+        "--mode",
+        choices=("auto_guard", "observe", "strict"),
+        default="auto_guard",
+        help="operating mode; auto_guard blocks confirmed threats, observe never blocks",
+    )
+    realtime_cmd.add_argument(
+        "--block-threshold",
+        type=float,
+        default=None,
+        help="confidence at or above which a confirmed threat is blocked (default 0.90)",
+    )
+    realtime_cmd.add_argument(
+        "--duration",
+        type=_positive_finite_float,
+        default=None,
+        help="positive finite seconds to run before exiting; omission runs until interrupted",
+    )
+    realtime_cmd.add_argument(
+        "--json",
+        action="store_true",
+        help="emit one JSON object per line (NDJSON) instead of a human summary",
+    )
 
     pack = subparsers.add_parser("pack", help="build, verify, or import signed hybrid-PQC .taupack archives")
     pack_sub = pack.add_subparsers(dest="pack_action")
@@ -2198,6 +2244,80 @@ def command_review(args: argparse.Namespace) -> int:
     return outcome.exit_code
 
 
+def command_realtime(args: argparse.Namespace) -> int:
+    """Run the opt-in real-time engine and stream events as NDJSON.
+
+    This is the stdio integration path for a Rust supervisor: one JSON object
+    per line on stdout, so a parent process can consume events without linking
+    the Python runtime.
+    """
+
+    import json as _json
+    import sys as _sys
+    import time as _time
+
+    from tauhaulity.realtime import RealtimeConfig, RealtimeEngine
+
+    roots = list(args.root) if args.root else ["."]
+    try:
+        config = RealtimeConfig(
+            roots=roots,
+            mode=args.mode,
+            block_threshold=args.block_threshold,
+        )
+    except ValueError as exc:
+        print(f"tauhaulity realtime: {exc}", file=_sys.stderr)
+        return 2
+
+    as_json = bool(getattr(args, "json", False))
+
+    def _emit(payload: dict[str, object]) -> None:
+        if as_json:
+            print(_json.dumps(payload, sort_keys=True, separators=(",", ":")), flush=True)
+        else:
+            summary = payload.get("target", "")
+            if payload.get("event") == "threat":
+                print(
+                    f"[{payload.get('severity')}] conf={payload.get('confidence')} "
+                    f"blocked={payload.get('blocked')} {summary}",
+                    flush=True,
+                )
+            else:
+                print(f"{payload.get('event')}: {summary}", flush=True)
+
+    engine = RealtimeEngine(config)
+    engine.on_threat(
+        lambda event: _emit({"event": "threat", **event.to_dict()})
+    )
+    try:
+        engine.start()
+    except (OSError, RuntimeError, ValueError) as exc:
+        print(f"tauhaulity realtime: {exc}", file=_sys.stderr)
+        return 1
+
+    duration = args.duration
+    try:
+        if as_json:
+            _emit({"event": "health", **engine.health().to_dict()})
+        deadline = None if duration is None else _time.monotonic() + float(duration)
+        while True:
+            if deadline is not None and _time.monotonic() >= deadline:
+                break
+            _time.sleep(0.25)
+    except (KeyboardInterrupt, BrokenPipeError):
+        # Interactive interrupt or supervisor closing stdout ends the loop cleanly.
+        return 0
+    finally:
+        if as_json:
+            try:
+                _emit({"event": "metrics", **engine.metrics().to_dict()})
+            except BrokenPipeError:
+                # Supervisor already closed stdout; proceed with engine shutdown.
+                as_json = False
+        engine.stop()
+    return 0
+
+
 def command_fix(args: argparse.Namespace) -> int:
     """Discover and interactively apply reversible guided remediations."""
 
@@ -2220,6 +2340,7 @@ _HANDLERS = {
     "shim": command_shim,
     "watch": command_watch,
     "verify": command_verify,
+    "realtime": command_realtime,
     "suppress": command_suppress,
     "vulns": command_vulns,
     "deps": command_deps,
