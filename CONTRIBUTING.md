@@ -36,7 +36,7 @@ python -m ruff check --select S,F tauhaulity scripts tests
 cd rust_silicon_shield && cargo fmt --all -- --check && cargo clippy --all-targets -- -D warnings && cargo test
 
 # 2. Isolated zero-dependency stdlib import check
-python -S -c "import tauhaulity, tauhaulity.br, tauhaulity.circuit, tauhaulity.bridge, tauhaulity.defense, tauhaulity.mcp"
+python -S -c "import tauhaulity, tauhaulity.br, tauhaulity.circuit, tauhaulity.bridge, tauhaulity.defense, tauhaulity.mcp, tauhaulity.realtime"
 
 # 3. Full test suite and release artifact check
 python -m pytest
