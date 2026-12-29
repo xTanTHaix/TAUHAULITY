@@ -156,6 +156,38 @@ def run_benchmarks(root: Path, *, runs: int = 3) -> list[BenchResult]:
         repetitions,
     )
     results.append(result)
+
+    # Single pass native triage (v0.3.0). Both entry points are measured because
+    # the digest-free one is what the real-time hot path uses: the crate's
+    # dependency free SHA-256 caps a digest-inclusive pass at the digest rate.
+    triage_payload = os.urandom(64 * 1024)
+    if engine.triage_buffer(triage_payload, with_digest=False) is not None:
+        result, _ = _measure(
+            "engine.triage_buffer fast (64 KiB)",
+            lambda: engine.triage_buffer(triage_payload, with_digest=False),
+            repetitions,
+            note=f"{engine.backend} tier",
+        )
+        results.append(_with_throughput(result, len(triage_payload)))
+
+    if engine.triage_buffer(triage_payload) is not None:
+        result, _ = _measure(
+            "engine.triage_buffer +digest (64 KiB)",
+            lambda: engine.triage_buffer(triage_payload),
+            repetitions,
+            note=f"{engine.backend} tier",
+        )
+        results.append(_with_throughput(result, len(triage_payload)))
+
+    from tauhaulity.core.entropy import shannon_entropy
+
+    result, _ = _measure(
+        "shannon_entropy pure Python (64 KiB)",
+        lambda: shannon_entropy(triage_payload),
+        repetitions,
+        note="reference tier",
+    )
+    results.append(_with_throughput(result, len(triage_payload)))
     return results
 
 

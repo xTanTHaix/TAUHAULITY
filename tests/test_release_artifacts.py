@@ -38,6 +38,20 @@ REAL_WIN_DLL = ROOT / "rust_silicon_shield" / "target" / "release" / "tauhaulity
 _SHA_PIN_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}$")
 
 
+def _native_crate_version() -> str:
+    """Return the version declared by `rust_silicon_shield/Cargo.toml`.
+
+    The SBOM records the crate version it actually built, so the test reads the
+    manifest rather than hardcoding a literal. That keeps a crate bump from
+    breaking the SBOM assertion while still proving the SBOM tracks the manifest.
+    """
+
+    manifest = (ROOT / "rust_silicon_shield" / "Cargo.toml").read_text(encoding="utf-8")
+    match = re.search(r'^\s*version\s*=\s*"([^"]+)"', manifest, re.MULTILINE)
+    assert match is not None, "Cargo.toml must declare a package version"
+    return match.group(1)
+
+
 def _build(tmp_path: Path, extra_args: list[str] | None = None) -> dict[str, object]:
     cmd = [sys.executable, str(BUILDER), "--output", str(tmp_path)]
     if extra_args:
@@ -285,7 +299,11 @@ def test_cyclonedx_sbom_schema_and_artifact_hashes(tmp_path: Path) -> None:
     components_by_name = {comp["name"]: comp for comp in sbom["components"]}
     assert "tauhaulity_silicon_shield" in components_by_name
     rust_comp = components_by_name["tauhaulity_silicon_shield"]
-    assert rust_comp["purl"] == "pkg:cargo/tauhaulity_silicon_shield@0.2.0"
+    # The native crate version is read from its Cargo.toml, so this assertion
+    # follows the crate rather than pinning a literal: bumping the crate must not
+    # require editing the SBOM test.
+    native_version = _native_crate_version()
+    assert rust_comp["purl"] == f"pkg:cargo/tauhaulity_silicon_shield@{native_version}"
 
     for artifact in (wheel, zipapp_path):
         assert artifact.name in components_by_name
@@ -296,7 +314,7 @@ def test_cyclonedx_sbom_schema_and_artifact_hashes(tmp_path: Path) -> None:
 
     deps_by_ref = {entry["ref"]: entry["dependsOn"] for entry in sbom["dependencies"]}
     assert deps_by_ref[f"pkg:pypi/tauhaulity@{version}"] == []
-    assert deps_by_ref["pkg:cargo/tauhaulity_silicon_shield@0.2.0"] == []
+    assert deps_by_ref[f"pkg:cargo/tauhaulity_silicon_shield@{native_version}"] == []
     assert not any(str(entry["ref"]).startswith("native/") for entry in sbom["dependencies"])
 
 

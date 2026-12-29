@@ -62,7 +62,7 @@ from collections.abc import Iterable, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Final, Iterator
+from typing import Any, Callable, Final, Iterator
 
 from tauhaulity.runtime import _bootstrap
 from tauhaulity.runtime import provenance as _provenance
@@ -95,6 +95,7 @@ __all__ = [
     "unpatch_egress",
     "HONEYPOT_ENFORCE_ENV",
     "HONEYPOT_RING_SIZE",
+    "MAX_SUBSCRIBERS",
     "PROJECT_ROOTS_ENV",
     "Provenance",
     "SENSITIVE_NAMES",
@@ -146,6 +147,11 @@ WATCHED_EVENTS: Final[frozenset[str]] = frozenset(
 )
 
 EVENT_RING_SIZE: Final[int] = 256
+
+#: Upper bound on push subscribers. Each subscriber is called on the audited
+#: thread, so the cap is what keeps the dormant fast path from turning into an
+#: unbounded loop when many host integrations register at once.
+MAX_SUBSCRIBERS: Final[int] = 16
 
 #: Honeypot alerts are rarer than ordinary events, so a smaller ring is enough and
 #: keeps the extra memory cost negligible.
@@ -2858,6 +2864,21 @@ class BurstTracker:
             self._inplace_ops.popleft()
 
 
+@dataclass(frozen=True, slots=True)
+class _Subscriber:
+    """One registered push consumer of audited events.
+
+    Attributes:
+        token: Opaque object handed back to the caller for unsubscribe.
+        callback: Callable invoked with one immutable event mapping.
+        kinds: Event names this subscriber asked for, empty meaning every one.
+    """
+
+    token: object
+    callback: "Callable[[dict[str, Any]], None]"
+    kinds: frozenset[str]
+
+
 class AuditGuard:
     """Bounded, never-raising recorder with an opt-in enforcement gate.
 
@@ -2894,6 +2915,103 @@ class AuditGuard:
         self._watch_counts: dict[str, int] = {"deserialization": 0, "secret_egress": 0}
         self._burst = BurstTracker()
         self._burst_events = 0
+        # Push subscribers are kept in a plain list guarded by their own lock: the
+        # audited thread only reads the tuple snapshot, so a subscriber that
+        # registers or unregisters mid-flight can never mutate a list being iterated.
+        self._subscribers: tuple[_Subscriber, ...] = ()
+        self._subscriber_lock = threading.Lock()
+        self._subscriber_dropped = 0
+
+    def subscribe(
+        self,
+        callback: "Callable[[dict[str, Any]], None]",
+        *,
+        kinds: frozenset[str] | None = None,
+    ) -> object:
+        """Register a push consumer for audited events.
+
+        Consumers previously had to poll the bounded ring, which turns a real-time
+        engine into a busy loop. A subscriber is called inline on the audited
+        thread with one immutable mapping per event, so it must stay cheap and
+        must not perform audited work of its own.
+
+        Parameters:
+            callback: Called with the event mapping. Exceptions are contained and
+                counted; they never reach the audited call site.
+            kinds: Event names to receive. None means every watched event.
+
+        Returns:
+            An opaque token for :meth:`unsubscribe`.
+
+        Raises:
+            TypeError: When callback is not callable.
+            RuntimeError: When the subscriber cap is already reached.
+        """
+
+        if not callable(callback):
+            raise TypeError("callback must be callable")
+        selected = frozenset(kinds) if kinds else frozenset()
+        token = object()
+        with self._subscriber_lock:
+            if len(self._subscribers) >= MAX_SUBSCRIBERS:
+                raise RuntimeError(
+                    "subscriber limit reached (" + str(MAX_SUBSCRIBERS) + ")"
+                )
+            self._subscribers = self._subscribers + (_Subscriber(token, callback, selected),)
+        return token
+
+    def unsubscribe(self, token: object) -> bool:
+        """Remove a previously registered subscriber.
+
+        Parameters:
+            token: Value returned by :meth:`subscribe`.
+
+        Returns:
+            True when a subscriber was removed, False when the token was unknown.
+        """
+
+        with self._subscriber_lock:
+            remaining = tuple(item for item in self._subscribers if item.token is not token)
+            removed = len(remaining) != len(self._subscribers)
+            self._subscribers = remaining
+        return removed
+
+    @property
+    def subscriber_count(self) -> int:
+        """Number of currently registered push subscribers."""
+
+        return len(self._subscribers)
+
+    @property
+    def subscriber_dropped(self) -> int:
+        """Events a subscriber raised on, counted instead of propagated."""
+
+        return self._subscriber_dropped
+
+    def _publish(self, entry: dict[str, Any]) -> None:
+        """Fan one recorded event out to every interested subscriber.
+
+        Runs inside the ``_busy_local`` recursion guard of :meth:`_on_audit`, so a
+        subscriber that triggers further audited work cannot recurse into the
+        hook. A failing subscriber is counted and skipped: a host integration bug
+        must never break audited Python execution.
+        """
+
+        subscribers = self._subscribers
+        if not subscribers:
+            return
+        payload = types.MappingProxyType(dict(entry))
+        event_name = payload.get("event")
+        for item in subscribers:
+            if item.kinds and event_name not in item.kinds:
+                continue
+            try:
+                item.callback(payload)
+            except (KeyboardInterrupt, SystemExit):
+                raise
+            except Exception:
+                with self._subscriber_lock:
+                    self._subscriber_dropped += 1
 
     def _snapshot_state(
         self,
@@ -3451,7 +3569,13 @@ class AuditGuard:
             self._busy_local.depth = 0
 
     def _record(self, event: str, args: tuple[Any, ...]) -> None:
-        """Append one event to the bounded ring and bump its counter."""
+        """Append one event to the bounded ring and bump its counter.
+
+        When push subscribers are registered the same entry is fanned out inline.
+        The subscriber tuple is read without the state lock so a callback can
+        never deadlock against a caller that holds ``self._lock``; the dormant
+        path costs one attribute read and one tuple truth test.
+        """
 
         detail = self._describe(event, args)
         with self._lock:
@@ -3466,6 +3590,8 @@ class AuditGuard:
             self._ring.append(entry)
             self._recorded += 1
             self._counts[event] = self._counts.get(event, 0) + 1
+        if self._subscribers:
+            self._publish(entry)
 
     def _describe(self, event: str, args: tuple[Any, ...]) -> str:
         """Build a short, allocation bounded description for one event."""

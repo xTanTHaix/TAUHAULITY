@@ -239,6 +239,129 @@ def _tool_panel(args: dict[str, Any], *, root_dir: Path | None = None) -> dict[s
     return _tool_audit(args, root_dir=root_dir)
 
 
+def _resolve_mcp_path(raw: str, *, root_dir: Path | None = None) -> Path:
+    """Resolve a caller supplied path and enforce the MCP root allow list.
+
+    Every MCP tool that touches the filesystem goes through this, so a caller
+    cannot reach outside the operator's configured roots through a new tool.
+    """
+
+    _reject_foreign_absolute_path(raw)
+    candidate = Path(raw)
+    if not candidate.is_absolute() and root_dir is not None:
+        candidate = root_dir / candidate
+    return _ensure_allowed_path(candidate, root_dir=root_dir)
+
+
+def _tool_realtime_scan(
+    args: dict[str, Any], *, root_dir: Path | None = None
+) -> dict[str, Any]:
+    """Scan one file with the real-time engine and return the verdict.
+
+    The engine is built in `observe` mode by default so an MCP caller never
+    blocks or quarantines anything by accident: an agent asking "what is this
+    file" must not move it out of the load path.
+    """
+
+    raw = args.get("target") or args.get("path") or ""
+    if not raw:
+        raise ValueError("target (or path) is required")
+    target = _resolve_mcp_path(str(raw), root_dir=root_dir)
+    if not target.is_file():
+        raise ValueError(f"target is not a file: {target}")
+
+    mode = str(args.get("mode", "observe"))
+    if mode not in {"observe", "auto_guard", "strict"}:
+        raise ValueError(f"unknown mode: {mode!r}")
+
+    from tauhaulity.realtime import RealtimeConfig, RealtimeEngine
+
+    effective_root = root_dir if root_dir is not None else target.parent
+    config = RealtimeConfig(
+        roots=[effective_root],
+        mode=mode,
+        # An MCP tool call is a read: it never asserts, quarantines, or writes rules.
+        assert_on_block=False,
+        quarantine_on_block=False,
+    )
+    engine = RealtimeEngine(config, read_only=True)
+    engine.start()
+    try:
+        event = engine.scan_path(target)
+        payload: dict[str, Any] = {
+            "target": str(target),
+            "mode": mode,
+            "matched": event is not None,
+        }
+        if event is not None:
+            payload["verdict"] = event.to_dict()
+        else:
+            payload["verdict"] = None
+        payload["metrics"] = engine.metrics().to_dict()
+        return payload
+    finally:
+        engine.stop()
+
+
+def _tool_realtime_health(
+    args: dict[str, Any], *, root_dir: Path | None = None
+) -> dict[str, Any]:
+    """Report the engine's layer dispositions and health snapshot."""
+
+    target = _resolve_mcp_path(str(args.get("target", ".")), root_dir=root_dir)
+    from tauhaulity.realtime import RealtimeConfig, RealtimeEngine
+
+    config = RealtimeConfig(roots=[target], mode="observe")
+    engine = RealtimeEngine(config, read_only=True)
+    engine.start()
+    try:
+        health = engine.health()
+        return {
+            "target": str(target),
+            "health": health.to_dict(),
+            "metrics": engine.metrics().to_dict(),
+        }
+    finally:
+        engine.stop()
+
+
+def _tool_realtime_definitions(
+    args: dict[str, Any], *, root_dir: Path | None = None
+) -> dict[str, Any]:
+    """Report the sealed definition table without starting the engine."""
+
+    target = _resolve_mcp_path(str(args.get("target", ".")), root_dir=root_dir)
+    from tauhaulity.realtime import (
+        DefinitionError,
+        ThreatDefinitionStore,
+        build_default_store,
+    )
+
+    store = ThreatDefinitionStore.default_for(target)
+    tampered = False
+    error = ""
+    try:
+        store.load(create=False)
+    except (DefinitionError, OSError, ValueError, json.JSONDecodeError) as exc:
+        tampered = True
+        error = f"{type(exc).__name__}: {exc}"
+        store = build_default_store(target)
+    counts: dict[str, int] = {}
+    for rule in store.rules:
+        counts[rule.family] = counts.get(rule.family, 0) + 1
+    return {
+        "target": str(target),
+        "path": str(store.path),
+        "exists": store.path.is_file(),
+        "version": store.version,
+        "age_s": store.age_s(),
+        "seal_verified": not tampered,
+        "error": error,
+        "rule_count": len(store.rules),
+        "rules_by_family": counts,
+    }
+
+
 def build_tools(*, root_dir: Path | None = None) -> list[ToolSpec]:
     """Return all registered MCP tools exposed by Tauhaulity."""
     panel_meta = {
@@ -305,6 +428,56 @@ def build_tools(*, root_dir: Path | None = None) -> list[ToolSpec]:
             description="Report native Rust/ctypes/Python acceleration tier and platform capability.",
             input_schema={"type": "object", "properties": {}},
             handler=_tool_containment_info,
+        ),
+        ToolSpec(
+            name="tauhaulity_realtime_scan",
+            description=(
+                "Scan one file or a byte payload with the opt-in real-time engine and return "
+                "the calibrated confidence verdict. Never mutates the target."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "target": {
+                        "type": "string",
+                        "description": "Path to a single file to scan.",
+                    },
+                    "path": {
+                        "type": "string",
+                        "description": "Alias for target, accepted for symmetry with the CLI.",
+                    },
+                    "mode": {
+                        "type": "string",
+                        "enum": ["observe", "auto_guard", "strict"],
+                        "default": "observe",
+                    },
+                },
+            },
+            handler=lambda args, _r=root_dir: _tool_realtime_scan(args, root_dir=_r),
+        ),
+        ToolSpec(
+            name="tauhaulity_realtime_health",
+            description=(
+                "Report the real-time engine layer dispositions, definitions freshness, "
+                "queue depths, and native backend tier."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {"target": {"type": "string", "default": "."}},
+            },
+            handler=lambda args, _r=root_dir: _tool_realtime_health(args, root_dir=_r),
+        ),
+        ToolSpec(
+            name="tauhaulity_realtime_definitions",
+            description=(
+                "Inspect the sealed threat definition table: version, age, rule counts per "
+                "family, and whether the seal verified."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {"target": {"type": "string", "default": "."}},
+            },
+            handler=lambda args, _r=root_dir: _tool_realtime_definitions(args, root_dir=_r),
         ),
         ToolSpec(
             name="tauhaulity_panel",

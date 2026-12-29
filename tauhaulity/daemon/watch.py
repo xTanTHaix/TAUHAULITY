@@ -105,6 +105,14 @@ _ENTROPY_BURST_HITS = 3
 #: single write that the kernel reports twice does not print two lines.
 _DEDUPE_WINDOW_S = 0.1
 
+#: Bounds for the two long lived lookup structures in the watch loop. A daemon
+#: that runs for weeks must not accumulate one entry per path it has ever seen:
+#: the caches below evict by age first and by insertion order second, so memory
+#: stays flat while a repeat attack on the same path is still re-detected once
+#: the entropy re-arm window has passed.
+_WATCH_DEDUPE_MAX_ENTRIES = 4096
+_WATCH_ENTROPY_REARM_TTL_S = 300.0
+
 #: ntdll status code for success.
 _STATUS_SUCCESS = 0
 
@@ -1278,7 +1286,13 @@ def _freeze_writer(
 
 
 def _quick_entropy(root: Path, rel_path: str) -> float | None:
-    """Measure the entropy of a just written file under a small byte budget."""
+    """Measure the entropy of a just written file under a small byte budget.
+
+    The measurement prefers the verified native engine so a 24/7 watcher spends
+    the Rust tier's throughput instead of the pure Python reference path. The
+    fallback is the exact standard library implementation, so a host without a
+    verified native library keeps identical verdicts at a lower rate.
+    """
 
     candidate = Path(rel_path)
     path = candidate if candidate.is_absolute() else root / rel_path
@@ -1293,7 +1307,117 @@ def _quick_entropy(root: Path, rel_path: str) -> float | None:
         return None
     if len(payload) < _EVENT_MIN_BYTES:
         return None
-    return shannon_entropy(payload)
+    return _measure_entropy(payload)
+
+
+def _measure_entropy(payload: bytes) -> float:
+    """Return the entropy of payload through the fastest verified tier.
+
+    Imported lazily because ``primitives.loader`` imports this module for its
+    own pure-Python reference, so a module level import would close a cycle.
+    """
+
+    try:
+        from tauhaulity.primitives.loader import get_engine
+
+        return float(get_engine().shannon(payload))
+    except (ImportError, OSError, RuntimeError, ValueError, TypeError):
+        return shannon_entropy(payload)
+
+
+class TtlKeyCache:
+    """Bounded, age-evicting lookup used by the 24/7 watch loop.
+
+    Two properties matter for a daemon that may run for weeks. Memory must stay
+    flat regardless of how many distinct paths the tree has ever produced, and a
+    genuinely repeated attack on the same path must be visible again after the
+    re-arm window instead of being suppressed forever by a set entry written on
+    the first sighting.
+
+    Eviction runs in two passes: expired entries go first, then the oldest
+    insertion order until the entry cap holds. Both passes are amortised over
+    calls, so a steady state tree costs one dict probe per event.
+    """
+
+    def __init__(self, *, ttl_s: float, max_entries: int) -> None:
+        if not isinstance(ttl_s, (int, float)) or isinstance(ttl_s, bool) or ttl_s <= 0:
+            raise ValueError("ttl_s must be positive")
+        if not isinstance(max_entries, int) or isinstance(max_entries, bool) or max_entries < 1:
+            raise ValueError("max_entries must be a positive integer")
+        self._ttl_s = float(ttl_s)
+        self._max_entries = int(max_entries)
+        self._entries: dict[object, float] = {}
+        self._expired = 0
+        self._evicted = 0
+
+    @property
+    def max_entries(self) -> int:
+        """Hard cap on retained keys."""
+
+        return self._max_entries
+
+    @property
+    def ttl_s(self) -> float:
+        """Age after which an entry stops suppressing its key."""
+
+        return self._ttl_s
+
+    def __len__(self) -> int:
+        return len(self._entries)
+
+    @property
+    def expired_count(self) -> int:
+        """Entries dropped because they aged out."""
+
+        return self._expired
+
+    @property
+    def evicted_count(self) -> int:
+        """Entries dropped because the entry cap was reached."""
+
+        return self._evicted
+
+    def seen(self, key: object, now: float, *, refresh: bool = True) -> bool:
+        """Return True when key was recorded and is still inside the TTL.
+
+        When ``refresh`` is True (the default), a live key's timestamp is updated
+        so a continuous burst stays suppressed. Dedupe callers that must re-emit
+        on a fixed interval pass ``refresh=False``.
+        """
+
+        stamp = self._entries.get(key)
+        if stamp is None:
+            return False
+        if float(now) - stamp >= self._ttl_s:
+            del self._entries[key]
+            self._expired += 1
+            return False
+        if refresh:
+            self._entries[key] = float(now)
+        return True
+
+    def remember(self, key: object, now: float) -> None:
+        """Record key at now, trimming expired and overflowed entries."""
+
+        self._entries[key] = float(now)
+        self._trim(float(now))
+
+    def _trim(self, now: float) -> None:
+        if not self._entries:
+            return
+        cutoff = now - self._ttl_s
+        stale = [key for key, stamp in self._entries.items() if stamp <= cutoff]
+        for key in stale:
+            del self._entries[key]
+        self._expired += len(stale)
+        overflow = len(self._entries) - self._max_entries
+        if overflow <= 0:
+            return
+        # Insertion order is the eviction order: the oldest recorded key is the
+        # least likely to be touched again by an active writer.
+        for key in list(self._entries)[:overflow]:
+            del self._entries[key]
+        self._evicted += overflow
 
 
 class EntropyBurstTracker:
@@ -1665,9 +1789,13 @@ def watch_loop(
         known_canaries = frozenset()
 
     deadline = None if duration is None else time.monotonic() + duration
-    seen_entropy: set[tuple[str, str]] = set()
+    # Both structures were unbounded before: a daemon running for weeks kept one
+    # entry per path it had ever observed. They are bounded TTL caches now, so
+    # RSS stays flat and a repeat encryption pass on the same path is re-detected
+    # once the re-arm window has passed.
+    seen_entropy = TtlKeyCache(ttl_s=_WATCH_ENTROPY_REARM_TTL_S, max_entries=_WATCH_DEDUPE_MAX_ENTRIES)
     burst = EntropyBurstTracker()
-    dedupe: dict[tuple[str, str, str], float] = {}
+    dedupe = TtlKeyCache(ttl_s=_DEDUPE_WINDOW_S, max_entries=_WATCH_DEDUPE_MAX_ENTRIES)
     emitted = 0
     last_radar = float("-inf")
     active_telemetry: BrWatchTelemetry | None = None
@@ -1718,15 +1846,14 @@ def watch_loop(
                     continue
                 rel_path = change.rel_path
                 key = (change.action, rel_path, "")
-                previous = dedupe.get(key)
-                if previous is not None and now - previous < _DEDUPE_WINDOW_S:
+                if dedupe.seen(key, now, refresh=False):
                     continue
-                dedupe[key] = now
+                dedupe.remember(key, now)
                 if change.entropy >= _EVENT_ENTROPY_THRESHOLD:
                     entropy_key = (rel_path, format(float(change.entropy), ".2f"))
-                    if entropy_key in seen_entropy:
+                    if seen_entropy.seen(entropy_key, now):
                         continue
-                    seen_entropy.add(entropy_key)
+                    seen_entropy.remember(entropy_key, now)
                     emitted += _emit(
                         WatchEvent(
                             ENTROPY_KIND,
@@ -1761,9 +1888,9 @@ def watch_loop(
                     continue
                 for burst_path, burst_value in burst.add(now, rel_path, value):
                     entropy_key = (burst_path, format(float(burst_value), ".2f"))
-                    if entropy_key in seen_entropy:
+                    if seen_entropy.seen(entropy_key, now):
                         continue
-                    seen_entropy.add(entropy_key)
+                    seen_entropy.remember(entropy_key, now)
                     emitted += _emit(
                         WatchEvent(
                             ENTROPY_KIND,
@@ -1796,9 +1923,9 @@ def watch_loop(
                 if report is not None:
                     for alert in report.alerts:
                         entropy_key = (alert.rel_path, format(float(alert.entropy), ".2f"))
-                        if entropy_key in seen_entropy:
+                        if seen_entropy.seen(entropy_key, now):
                             continue
-                        seen_entropy.add(entropy_key)
+                        seen_entropy.remember(entropy_key, now)
                         emitted += _emit(
                             WatchEvent(
                                 ENTROPY_KIND,

@@ -1,18 +1,19 @@
 {
   "name": "tauhaulity",
   "displayName": "Tauhaulity",
-  "version": "0.6.5",
+  "version": "0.7.0",
   "author": "xTanTHaix",
   "homepage": "https://github.com/xTanTHaix/TAUHAULITY",
   "repository": {
     "type": "git",
     "url": "https://github.com/xTanTHaix/TAUHAULITY"
   },
-  "description": "Zero-dependency 12-pillar developer security utility with fault-tolerant online bridges, kernel filesystem watcher, undo net, dependency confusion guard, and Antigravity runtime MCP tools & hooks.",
+  "description": "Zero-dependency 12-pillar developer security utility with a fault-tolerant online bridge, a kernel filesystem watcher, an undo net, a dependency confusion guard, and an opt-in real-time threat engine (tauhaulity.realtime) with an updateable sealed definition table, plus Antigravity runtime MCP tools and hooks.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "Run a 12-pillar Tauhaulity audit on this workspace",
     "Check declared dependencies for typosquats and OSV advisories",
-    "Open the Tauhaulity Shield live matrix panel and inspect bridge health"
+    "Open the Tauhaulity Shield live matrix panel and inspect bridge health",
+    "Score this suspicious file with the Tauhaulity real-time engine"
   ]
 }

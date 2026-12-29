@@ -1,6 +1,18 @@
 # Contributing to TAUHAULITY
 
-Thank you for helping strengthen `TAUHAULITY`. All contributions are welcome via GitHub Issues and Pull Requests under the repository's **MIT** license (`LICENSES/MIT.txt`; `rust_silicon_shield/` is dual-licensed `Apache-2.0 OR MIT` via `LICENSES/Apache-2.0.txt` and `REUSE.toml`).
+Thank you for your interest in `TAUHAULITY`. This project is distributed under the **MIT** license (`LICENSES/MIT.txt`; `rust_silicon_shield/` is dual-licensed `Apache-2.0 OR MIT` via `LICENSES/Apache-2.0.txt` and `REUSE.toml`).
+
+## Pull Request Policy (Approved Contributors Only)
+
+To maintain strict security review standards and release discipline, **direct Pull Requests are restricted to approved contributors and repository collaborators**. Unsolicited external Pull Requests are closed by default.
+
+Everyone is welcome to use, install, fork, and adapt `TAUHAULITY` under the terms of its open-source licenses:
+
+- **Install from PyPI:** Run `pip install tauhaulity` (or use the signed `.pyz` zipapp, platform wheels, and GHCR container image published on [GitHub Releases](https://github.com/xTanTHaix/TAUHAULITY/releases)).
+- **Fork and modify freely:** Fork this repository to inspect the code, customize it for your own needs, apply local modifications, or distribute your own version in accordance with the `MIT` / `Apache-2.0 OR MIT` license terms.
+- **Discuss or request contributor status:** Use GitHub Issues to report bugs, share feedback, or request approval to contribute directly.
+
+Approved contributors and collaborators must follow the requirements below.
 
 ## Requirements for Acceptable Contributions
 
@@ -24,7 +36,7 @@ python -m ruff check --select S,F tauhaulity scripts tests
 cd rust_silicon_shield && cargo fmt --all -- --check && cargo clippy --all-targets -- -D warnings && cargo test
 
 # 2. Isolated zero-dependency stdlib import check
-python -S -c "import tauhaulity, tauhaulity.br, tauhaulity.circuit, tauhaulity.bridge, tauhaulity.defense, tauhaulity.mcp"
+python -S -c "import tauhaulity, tauhaulity.br, tauhaulity.circuit, tauhaulity.bridge, tauhaulity.defense, tauhaulity.mcp, tauhaulity.realtime"
 
 # 3. Full test suite and release artifact check
 python -m pytest

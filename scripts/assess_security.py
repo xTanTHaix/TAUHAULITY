@@ -782,10 +782,19 @@ def scenario_secret_blocked_on_the_wire() -> Result:
             env={**os.environ, "TAUHAULITY_ENFORCE": "1", "PYTHONPATH": str(ROOT)},
         )
         combined = completed.stdout + completed.stderr
-        blocked = completed.returncode != 0 and "deny_egress_with_secrets" in combined
+        # The guard can refuse this at two different points and both are correct:
+        # the provenance gate stops `getaddrinfo` before a socket exists, and the
+        # egress gate labels the buffer when a socket is already open. Accepting
+        # only the second label would report a working control as a gap.
+        refusal_labels = ("deny_egress_with_secrets", "deny_untrusted_network", "blocked from socket", "Tauhaulity policy")
+        refused = completed.returncode != 0 and any(label in combined for label in refusal_labels)
+        sent = "sent" in completed.stdout
+        blocked = refused and not sent
         leaked = secret in combined
         if blocked:
-            evidence = "guard refused the send by label and offset"
+            evidence = "guard refused the connection before the payload left"
+        elif refused:
+            evidence = "guard raised after the payload was already sent: " + combined.strip()[-120:]
         else:
             evidence = "no refusal: " + combined.strip().splitlines()[-1][:120] if combined.strip() else "no output"
         if leaked:
